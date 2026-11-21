@@ -136,8 +136,23 @@ function Invoke-MigrateRoundtrip {
     }
 }
 
+function Remove-LeftoverTestContainers {
+    $leftovers = @(docker ps --all --quiet --filter 'label=org.testcontainers=true')
+    if ($LASTEXITCODE -ne 0) {
+        throw 'docker is not answering; start Docker Desktop first'
+    }
+    $leftovers = @($leftovers | Where-Object { $_ })
+    if ($leftovers.Count -eq 0) {
+        return
+    }
+    Write-Host "Removing $($leftovers.Count) test container(s) left by an earlier run: $($leftovers -join ', ')"
+    Invoke-Native 'docker' (@('rm', '--force', '--volumes') + $leftovers) | Out-Null
+}
+
 function Invoke-Test {
     Assert-AppStackStopped
+    Remove-LeftoverTestContainers
+    $env:TESTCONTAINERS_RYUK_DISABLED = 'false'
     Invoke-Uv (@('pytest', '--cov', '--cov-report=term-missing', '--cov-report=xml', '--cov-report=json') + $Rest)
     Invoke-Uv @('python', 'tools/check_package_coverage.py', 'coverage.json')
 }
@@ -188,6 +203,7 @@ function Assert-AppStackStopped {
 
 function Invoke-Check {
     Assert-AppStackStopped
+    Remove-LeftoverTestContainers
     Invoke-Lint
     Invoke-Typecheck
     Invoke-MigrateRoundtrip
