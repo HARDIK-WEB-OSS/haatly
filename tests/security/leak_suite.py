@@ -17,6 +17,7 @@ from starlette.routing import BaseRoute
 from haatly.catalog.public import Product, ProductStatus, ProductVisibility, Variant
 from haatly.discovery.public import PinCode
 from haatly.membership.public import Membership, MembershipLevel, MembershipStatus
+from haatly.platform.public import IDEMPOTENCY_HEADER
 from haatly.stores.public import PriceVisibility, Store, StoreStatus
 from tests.world import ANONYMOUS, PASSWORD, Actor, Api, IssuedInvite, Seeder, unique
 
@@ -57,6 +58,7 @@ PRICE_SCAN_STATES = {
 VICTIM_PIN = ("560001", 12.9716, 77.5946)
 OTHER_PIN = ("560002", 12.9750, 77.6000)
 PLACEHOLDER = re.compile(r"^\{(\w+)\}$")
+STOCKED_UNITS = 5
 
 
 class Mode(StrEnum):
@@ -340,6 +342,8 @@ TENANT_QUERIES = {
     "variants": "SELECT * FROM catalog.variants WHERE store_id = :store",
     "variant_prices": "SELECT * FROM catalog.variant_prices WHERE store_id = :store",
     "store_locations": "SELECT * FROM discovery.store_locations WHERE store_id = :store",
+    "stock_movements": "SELECT * FROM inventory.movements WHERE store_id = :store",
+    "stock_levels": "SELECT * FROM inventory.stock_levels WHERE store_id = :store",
     "users": "SELECT * FROM identity.users WHERE id = ANY(:people)",
     "sessions": "SELECT * FROM identity.sessions WHERE user_id = ANY(:people)",
 }
@@ -425,7 +429,8 @@ class LeakSuite:
         path = path_for(case, world)
         query = query_for(case, world)
         url = f"{path}?{urlencode(query)}" if query else path
-        return await self.api.call(case.method, url, token=actor.token, json=body)
+        headers = None if case.method == "GET" else {IDEMPOTENCY_HEADER: secrets.token_hex(8)}
+        return await self.api.call(case.method, url, token=actor.token, json=body, headers=headers)
 
     async def probe(self, case: RouteCase, name: str, world: World) -> list[str]:
         actor = world.actors[name]
@@ -454,12 +459,25 @@ class LeakSuite:
                 return True
         return False
 
+    async def stock(self, world: World) -> None:
+        variant_id = world.victim.shop.members_only.variant.id
+        response = await self.api.call(
+            "POST",
+            f"/v1/seller/variants/{variant_id}/stock/receipts",
+            token=world.victim.owner.token,
+            json={"quantity": STOCKED_UNITS},
+            headers={IDEMPOTENCY_HEADER: secrets.token_hex(8)},
+        )
+        if not response.is_success:
+            raise SuiteSetupError(f"could not stock the victim: {response.status_code}")
+
     async def run(self, cases: Iterable[RouteCase]) -> SuiteResult:
         result = SuiteResult(list(cases), len(self.states))
         for case in result.cases:
             covered = False
             for state, setup in self.states.items():
                 world = await build_world(self.seeder, state, setup)
+                await self.stock(world)
                 for name in FOREIGN_ACTORS:
                     result.leaks += await self.probe(case, name, world)
                     result.probes += 1

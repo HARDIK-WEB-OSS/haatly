@@ -39,6 +39,9 @@ TEST_PASSWORDS = {
     "HAATLY_DB_OPS_PASSWORD": "test-ops",
 }
 TRUNCATED_TABLES = (
+    "inventory.stock_levels",
+    "inventory.movement_lines",
+    "inventory.movements",
     "discovery.store_locations",
     "discovery.pin_codes",
     "discovery.pin_imports",
@@ -157,14 +160,16 @@ def seeder(app_engine: AsyncEngine, password_hash: str) -> Seeder:
 
 
 @pytest.fixture
-async def api(migrated: Settings, app_engine: AsyncEngine) -> AsyncIterator[Api]:
-    app = create_app(migrated)
+async def api(
+    migrated: Settings, app_engine: AsyncEngine, ledger_settings: LedgerSettings
+) -> AsyncIterator[Api]:
+    app = create_app(migrated, ledger=ledger_settings)
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-    try:
-        async with httpx.AsyncClient(transport=transport, base_url="https://testserver") as client:
-            yield Api(client, migrated.public_origin, app)
-    finally:
-        await app.state.engine.dispose()
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=transport, base_url="https://testserver") as client,
+    ):
+        yield Api(client, migrated.public_origin, app)
 
 
 @pytest.fixture

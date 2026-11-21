@@ -6,6 +6,7 @@ from sqlalchemy import URL, Connection, MetaData
 from haatly.catalog.public import catalog_metadata
 from haatly.discovery.public import discovery_metadata
 from haatly.identity.public import identity_metadata
+from haatly.inventory.public import inventory_metadata
 from haatly.ledger.public import ledger_metadata
 from haatly.membership.public import membership_metadata
 from haatly.platform.public import DbRole, Settings, create_engine, database_url, platform_metadata
@@ -19,6 +20,7 @@ MODULE_METADATA: tuple[MetaData, ...] = (
     membership_metadata,
     catalog_metadata,
     discovery_metadata,
+    inventory_metadata,
 )
 MANAGED_SCHEMAS = frozenset(metadata.schema for metadata in MODULE_METADATA)
 VERSION_TABLE_SCHEMA = "public"

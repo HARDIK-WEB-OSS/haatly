@@ -5,7 +5,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
+from haatly.inventory.public import (
+    STOCK_LEVELS_CONSUMER,
+    OnHandProjection,
+    SqlInventoryUnitOfWorkFactory,
+    stock_levels_consumer,
+)
 from haatly.ledger.public import (
+    INTENT_SETTLED,
     IntentApplier,
     LedgerSettings,
     Reconciler,
@@ -44,7 +51,9 @@ async def built_worker(settings: Settings, ledger: LedgerSettings) -> AsyncItera
     ids = Uuid7Source(clock)
     uow_factory = SqlUnitOfWorkFactory(engine)
     ledger_uow_factory = SqlLedgerUnitOfWorkFactory(engine)
-    delivery = EventDelivery(uow_factory, clock, consumers={})
+    consumers = {STOCK_LEVELS_CONSUMER: stock_levels_consumer(clock)}
+    delivery = EventDelivery(uow_factory, clock, consumers=consumers)
+    subscriptions = Subscriptions({INTENT_SETTLED: (STOCK_LEVELS_CONSUMER,)})
     wakeup = PgWakeup(plain_dsn(url))
     async with open_tigerbeetle(ledger) as gateway:
         applier = IntentApplier(ledger_uow_factory, gateway, ids, clock)
@@ -53,12 +62,13 @@ async def built_worker(settings: Settings, ledger: LedgerSettings) -> AsyncItera
             gateway,
             applier,
             clock,
+            projections=(OnHandProjection(SqlInventoryUnitOfWorkFactory(engine)),),
             grace=timedelta(seconds=ledger.ledger_backstop_seconds),
         )
         handlers = {DELIVER_EVENT_JOB: delivery} | ledger_job_handlers(applier, reconciler)
         tasks = (reconcile_task(timedelta(seconds=ledger.ledger_reconcile_every_seconds)),)
         worker = Worker(
-            relay=OutboxRelay(uow_factory, ids, clock, Subscriptions()),
+            relay=OutboxRelay(uow_factory, ids, clock, subscriptions),
             runner=JobRunner(uow_factory, clock, handlers, unit_random),
             scheduler=Scheduler(PgLeaderLock(plain_dsn(url)), uow_factory, ids, clock, tasks),
             wakeup=wakeup,

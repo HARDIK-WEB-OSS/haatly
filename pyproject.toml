@@ -189,11 +189,22 @@ allowed_importers = ["haatly.discovery"]
 as_packages = true
 
 [[tool.importlinter.contracts]]
+name = "inventory layers"
+type = "layers"
+layers = ["haatly.inventory.public", "haatly.inventory.adapters", "haatly.inventory.app", "haatly.inventory.domain"]
+
+[[tool.importlinter.contracts]]
+name = "inventory internals are reachable only through inventory.public"
+type = "protected"
+protected_modules = ["haatly.inventory.domain", "haatly.inventory.app", "haatly.inventory.adapters"]
+allowed_importers = ["haatly.inventory"]
+
+[[tool.importlinter.contracts]]
 name = "module dependency order"
 type = "layers"
 layers = [
     "haatly.main | haatly.worker",
-    "haatly.discovery",
+    "haatly.discovery | haatly.inventory",
     "haatly.catalog",
     "haatly.membership",
     "haatly.stores",
@@ -213,6 +224,7 @@ forbidden_modules = [
     "haatly.membership.public",
     "haatly.catalog.public",
     "haatly.discovery.public",
+    "haatly.inventory.public",
 ]
 
 [[tool.importlinter.contracts]]

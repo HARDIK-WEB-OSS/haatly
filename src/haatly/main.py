@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -15,7 +16,14 @@ from haatly.identity.public import (
     SqlIdentityUnitOfWorkFactory,
     identity_router,
 )
-from haatly.ledger.public import LedgerSettings, open_tigerbeetle
+from haatly.inventory.public import SqlInventoryUnitOfWorkFactory, Stock, inventory_router
+from haatly.ledger.public import (
+    IntentApplier,
+    LedgerSettings,
+    SqlLedgerUnitOfWorkFactory,
+    TigerBeetleGateway,
+    open_tigerbeetle,
+)
 from haatly.membership.public import (
     Memberships,
     SqlMembershipUnitOfWorkFactory,
@@ -66,6 +74,16 @@ def attach_services(app: FastAPI, engine: AsyncEngine, hasher: PasswordHasher) -
     app.state.discovery = Discovery(SqlDiscoveryUnitOfWorkFactory(engine), clock)
 
 
+def stock_service(
+    engine: AsyncEngine, gateway: TigerBeetleGateway, ledger: LedgerSettings
+) -> Stock:
+    clock = SystemClock()
+    ids = Uuid7Source(clock)
+    applier = IntentApplier(SqlLedgerUnitOfWorkFactory(engine), gateway, ids, clock)
+    backstop = timedelta(seconds=ledger.ledger_backstop_seconds)
+    return Stock(SqlInventoryUnitOfWorkFactory(engine), applier, ids, clock, backstop)
+
+
 def create_app(
     settings: Settings | None = None,
     hasher: PasswordHasher | None = None,
@@ -77,9 +95,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(started: FastAPI) -> AsyncIterator[None]:
         try:
-            async with open_tigerbeetle(ledger or LedgerSettings()) as gateway:
+            resolved_ledger = ledger or LedgerSettings()
+            async with open_tigerbeetle(resolved_ledger) as gateway:
                 started.state.ledger = gateway
                 started.state.readiness_probes["ledger"] = gateway.is_reachable
+                started.state.stock = stock_service(engine, gateway, resolved_ledger)
                 yield
         finally:
             await engine.dispose()
@@ -108,6 +128,7 @@ def create_app(
         membership_router,
         catalog_router,
         discovery_router,
+        inventory_router,
     )
     for router in versioned:
         app.include_router(router, prefix=API_PREFIX)

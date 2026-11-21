@@ -4,6 +4,7 @@ from haatly.ledger.app.ports import (
     Balance,
     BalanceProjection,
     IntentRepository,
+    LedgerUnavailableError,
     LedgerUnitOfWork,
 )
 from haatly.ledger.domain.ids import derive_id
@@ -32,6 +33,7 @@ __all__ = [
     "IntentRepository",
     "IntentStatus",
     "Ledger",
+    "LedgerUnavailableError",
     "LedgerUnitOfWork",
     "NewIntent",
     "TransferKind",
