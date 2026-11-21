@@ -24,6 +24,7 @@ from haatly.membership.public import (
 from haatly.platform.public import (
     DbRole,
     Environment,
+    IdempotencyGate,
     OriginCheckMiddleware,
     RateLimiter,
     RequestIdMiddleware,
@@ -52,6 +53,7 @@ def attach_services(app: FastAPI, engine: AsyncEngine, hasher: PasswordHasher) -
     ids = Uuid7Source(clock)
     tokens = SecretTokens()
     limiter = RateLimiter(SqlUnitOfWorkFactory(engine), clock)
+    app.state.idempotency = IdempotencyGate(SqlUnitOfWorkFactory(engine), clock)
     app.state.accounts = Accounts(
         SqlIdentityUnitOfWorkFactory(engine), hasher, tokens, limiter, ids, clock
     )

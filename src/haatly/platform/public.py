@@ -17,6 +17,7 @@ from haatly.platform.adapters.http import (
     register_error_handlers,
     strip_nul,
 )
+from haatly.platform.adapters.idempotent_http import IDEMPOTENCY_HEADER, Outcome, idempotent
 from haatly.platform.adapters.postgres_signals import PgLeaderLock, PgWakeup
 from haatly.platform.adapters.routes import router
 from haatly.platform.adapters.runtime import SystemClock, Uuid7Source, unit_random
@@ -58,6 +59,7 @@ from haatly.platform.domain.tenancy import PUBLIC, SYSTEM, ActorRole, TenantCont
 
 __all__ = [
     "DELIVER_EVENT_JOB",
+    "IDEMPOTENCY_HEADER",
     "PUBLIC",
     "SYSTEM",
     "ActorRole",
@@ -88,6 +90,7 @@ __all__ = [
     "OriginCheckMiddleware",
     "OutboxEvent",
     "OutboxRelay",
+    "Outcome",
     "PeriodicTask",
     "PgLeaderLock",
     "PgWakeup",
@@ -115,6 +118,7 @@ __all__ = [
     "create_engine",
     "database_url",
     "enqueue_job",
+    "idempotent",
     "is_unique_violation",
     "list_dead_jobs",
     "module_metadata",
