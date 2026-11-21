@@ -164,6 +164,28 @@ buyer's transaction. Every ledger table has `FORCE ROW LEVEL SECURITY`.
 `tools/check_package_coverage.py` reads `coverage.json` and requires 100% of lines and branches in
 each strict package from ADR 0008 that exists. `tasks.ps1 test` runs it after pytest.
 
+### Memory of the development and test replica (2026-11-21)
+
+Pending fix (b) asked for a test and development replica under 512 MB, with production keeping
+the default cache. Decided autonomously: the target cannot be met with TigerBeetle 0.17.9, so
+the start script is unchanged. Measured on 2026-11-21 against `ghcr.io/tigerbeetle/tigerbeetle:0.17.9`,
+`--development`, data file on a tmpfs:
+
+| Flags | Allocated at init | Resident |
+|---|---|---|
+| none | 1453 MiB (grid cache 32 MiB, manifests 128 MiB) | 1498 MB |
+| `--cache-grid=64MiB` | — | 1531 MB |
+| `--experimental --cache-grid=32MiB --cache-accounts=0 --cache-transfers=0 --cache-transfers-pending=0 --memory-lsm-manifest=8MiB --memory-lsm-compaction=32MiB --limit-request=64KiB --limit-pipeline-requests=4` | 1448 MiB | 1493 MB |
+
+- `--cache-grid` exists in 0.17.9 (`tigerbeetle --help`), but `--development` already shrinks the
+  grid cache to 32 MiB, so the flag can only make it larger.
+- The experimental limits are accepted but move the allocation by 5 MiB. The rest is fixed at
+  compile time. `--memory-lsm-compaction` refuses anything under 10 752 KiB.
+- The data file is another 1.1 GB, and on a tmpfs it counts against the container's memory too
+  (`docker stats` showed 2.5 GiB).
+- What does help is not running two replicas: `tasks.ps1 check` and `test` refuse to start while
+  the app profile runs (b9ca0f3) and remove leftover test containers first.
+
 ## Consequences
 
 - The test TigerBeetle runs in testcontainers with `seccomp=unconfined` and its data file on a

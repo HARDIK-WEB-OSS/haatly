@@ -1,6 +1,6 @@
 # 0018 Inventory on TigerBeetle holds
 
-- Status: Accepted
+- Status: Implemented (6371e30)
 - Date: 2026-11-21
 
 ## Context
