@@ -1,6 +1,6 @@
 # 0015 Identity, stores, membership and how row-level security enforces them
 
-- Status: Implemented (5cd6d01, bd4f89b, 8f69cab). Identity, stores, membership and row-level
+- Status: Implemented (5cd6d01, bd4f89b, 8f69cab, 0604f80, 4b6b4bb). Identity, stores, membership and row-level
   security in 5cd6d01. The login limits only worked behind Caddy from bd4f89b (review finding
   H1); before that, every login looked like it came from Caddy. The caller's context has been
   resolved in one transaction since 8f69cab.
@@ -208,6 +208,20 @@ credentials inside fixtures, and no test can request them. A guard test checks t
 a test touches (the shared fixture engine and the HTTP app's engine) is `haatly_app`: not a
 superuser, without `BYPASSRLS`, owning no tables. It also checks that RLS really hides rows on
 that session. Pointing the fixture at the owner role makes the guard fail.
+
+### Corrections in M4 (roadmap L1, L3, L8, pagination)
+
+- **L3.** An admin calling `POST /v1/stores` gets 403 `admins_cannot_open_stores`. It used to get
+  409 `already_has_store`, which was false. A seller who already owns a store still gets 409.
+- **L8.** Approving a member who was already approved or blocked answers 409 `already_decided`.
+  The decision is a conditional update; when it matches nothing, the same transaction looks the
+  membership up under the seller's RLS, so a membership of another store still reads as 404.
+- **L1.** `hash_token` lives once, in `platform.kernel`, and the `examples()` helper for request
+  models once, in `platform.public`.
+- **Pagination.** `/seller/members`, `/seller/invitations`, `/me/memberships` and
+  `/admin/stores` page by keyset (ADR 0019): `limit` 1–100, default 50, and an opaque `after`
+  cursor over `(created_at, id)`, in the order each list already had (oldest first). The response is `{"items": [...], "next": cursor
+  or null}` instead of a bare list.
 
 ## Consequences
 

@@ -99,3 +99,25 @@ State in the working tree, not committed (rule 10: the full gate has not passed 
   automatic refund; hold limits enforced; leak suite and price scan 0 leaks.
 - Next: L1, L3, L8, keyset pages of the four older lists, the admin platform-fee route, then the
   M4-closing full check.
+
+## 2026-11-22: M4 closed
+
+Commits: 0604f80 (L1, L3, L8), 4b6b4bb (keyset pages, admin platform-fee route).
+M4-closing `./tasks.ps1 check`: exit 0. Lint, mypy, migration round trip green; 693 tests
+passed in 2 h 19 min (TigerBeetle on disk, other projects' containers running); total coverage
+97.80%; strict per-package coverage (inventory, ordering/domain, payments, ledger) complete;
+pip-audit: no known vulnerabilities; gitleaks not installed locally (CI runs it).
+
+M4 exit, all met:
+- 50 parallel buyers on stock 1 through real checkout → exactly 1 order (1 x 201, 49 x 409).
+- 20 webhook replays → 1 state change. Bad signature → 401 and 0 rows.
+- Late capture → automatic full refund, order `refunded`.
+- Hold limits enforced (3 live orders, 10 units per variant).
+- Leak suite and price scan: 0 leaks, with the new order, payment, admin and webhook routes.
+- Full check green.
+
+Known flake: `test_forwarded_for_from_an_untrusted_peer_is_ignored` failed once and passed on
+rerun; the login limits use fixed 15-minute windows and a slow run can straddle a boundary.
+
+Next: M5 (ADR 0021). Staged in the session scratchpad: money leg builders, the property test
+and migration 0018.

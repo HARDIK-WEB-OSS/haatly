@@ -1,6 +1,6 @@
 # 0019 Ordering and checkout
 
-- Status: Implemented (8f32497). The keyset pages of the four M2 and M3 lists are Accepted, still to land in M4.
+- Status: Implemented (8f32497, 4b6b4bb). Ordering and checkout in 8f32497; keyset pages of the older lists and the platform-fee route in 4b6b4bb.
 - Date: 2026-11-21
 
 ## Context
@@ -26,6 +26,10 @@ admin only; at most 10 units per line and per variant across a buyer's live orde
   the stores schema that answers only for live stores (ADR 0001), so buyers never read the
   column itself.
 - A seller cannot buy from its own store and an admin cannot check out at all (403).
+- An admin sets the fee with `PUT /v1/admin/stores/{store_id}/platform-fee`
+  (`{"platform_fee_bps": 0..10000}`), audited as `store.platform_fee_changed` in the same
+  transaction. A trigger (`stores.guard_platform_fee`, migration 0014) refuses the change for
+  any role but `admin` and `system`, because a seller may update other columns of its own store.
 
 ### Limits under one lock
 

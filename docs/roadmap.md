@@ -23,25 +23,25 @@ proposed deploying before checkout; that plan was not adopted, and the milestone
 - **Done (8f69cab): resolve the session and the store context in one transaction.** The
   signed-in overhead on `/discover/stores` fell from 27.3 to 13.7 ms at p50, against a target of
   halving it. The discovery latency table was re-run (ADR 0016), and ADR 0015 records the design.
-- **M5 pagination.** Keyset pagination (`limit` plus `after = (created_at, id)`) for
+- **Done (4b6b4bb): pagination.** Keyset pagination (`limit` plus `after = (created_at, id)`) for
   `/seller/members`, `/seller/invitations`, `/me/memberships` and `/admin/stores`, which return
   every row today. M4 adds the order lists, which need the same helper, so they land together.
-- **L1 duplicated helpers.** `hash_token` exists in identity and membership, and `examples()` in
+- **Done (0604f80): L1 duplicated helpers.** `hash_token` exists in identity and membership, and `examples()` in
   several route modules. Move them to `platform.kernel` and `platform.public` when checkout adds
   its routes and token hashing.
-- **L2 `system` scope.** Every job that acts for a tenant must run in that tenant's context, not
+- **Done (8f32497): L2 `system` scope.** Every job that acts for a tenant must run in that tenant's context, not
   `system`. M4 adds the first such jobs, and with them a test that runs a job for store B against
   store A's ids and expects no change. Document `stores.owner_of` as internal-only.
-- **L3 misleading error.** An admin calling `POST /stores` gets `already_has_store`; it should be a
+- **Done (0604f80): L3 misleading error.** An admin calling `POST /stores` gets `already_has_store`; it should be a
   403 "admins cannot open stores".
 - **Done (2ef8b73): L4 `/v1` prefix.** Every business route is under `/v1`; `/health` and
   `/ready` are not.
 - **Done (d471cc8): L6 readiness checks TigerBeetle.** The API opens a TigerBeetle client at
   start and `/ready` reports `ledger unavailable` when it does not answer.
 - **Done (4237b7b): row-level security on the ledger tables** (ADR 0014).
-- **L8 repeat approve.** Approving an already-decided member returns 404; return 409
+- **Done (0604f80): L8 repeat approve.** Approving an already-decided member returns 404; return 409
   "already decided".
-- **Dead jobs in admin.** `list_dead_jobs` and `retry_dead_job` exist (ADR 0003) but no admin
+- **Done (8f32497): dead jobs in admin.** `list_dead_jobs` and `retry_dead_job` exist (ADR 0003) but no admin
   route exposes them. M4 adds the first jobs that call Razorpay, so an operator must be able to
   see and retry a dead one.
 
