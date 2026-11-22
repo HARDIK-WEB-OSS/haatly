@@ -2,12 +2,12 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Row, select, update
+from sqlalchemy import ColumnElement, Row, literal, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from haatly.platform.public import is_unique_violation
+from haatly.platform.public import Cursor, is_unique_violation
 from haatly.stores.adapters.tables import stores
 from haatly.stores.app.ports import AlreadyOwnsStoreError, SlugTakenError
 from haatly.stores.domain.model import PriceVisibility, Store, StoreChanges, StoreStatus
@@ -84,6 +84,15 @@ class SqlStoreRepository:
     async def update(self, store_id: UUID, changes: StoreChanges, now: datetime) -> Store | None:
         return await self.change(stores.c.id == store_id, updated_at=now, **changes.values())
 
+    async def set_platform_fee(self, store_id: UUID, bps: int, now: datetime) -> bool:
+        statement = (
+            update(stores)
+            .where(stores.c.id == store_id)
+            .values(platform_fee_bps=bps, updated_at=now)
+            .returning(stores.c.id)
+        )
+        return (await self.connection.execute(statement)).first() is not None
+
     async def set_status(
         self, store_id: UUID, expected: StoreStatus, status: StoreStatus, now: datetime
     ) -> Store | None:
@@ -94,11 +103,17 @@ class SqlStoreRepository:
             updated_at=now,
         )
 
-    async def with_status(self, status: StoreStatus, limit: int) -> Sequence[Store]:
+    async def with_status(
+        self, status: StoreStatus, limit: int, after: Cursor | None
+    ) -> Sequence[Store]:
+        conditions = [stores.c.status == status.value]
+        if after is not None:
+            last = tuple_(literal(after.created_at), literal(after.id))
+            conditions.append(tuple_(stores.c.created_at, stores.c.id) > last)
         statement = (
             select(*COLUMNS)
-            .where(stores.c.status == status.value)
+            .where(*conditions)
             .order_by(stores.c.created_at, stores.c.id)
-            .limit(limit)
+            .limit(limit + 1)
         )
         return [store_from_row(row) for row in await self.connection.execute(statement)]

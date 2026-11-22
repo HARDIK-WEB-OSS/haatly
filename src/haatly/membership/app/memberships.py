@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
@@ -18,11 +17,14 @@ from haatly.membership.domain.model import (
 from haatly.platform.kernel import (
     ActorRole,
     Clock,
+    Cursor,
     IdSource,
+    Page,
     RateLimiter,
     RateLimitRule,
     TenantContext,
     hash_token,
+    page_of,
 )
 
 JOIN_PER_USER = RateLimitRule("join.user", 20, timedelta(hours=1))
@@ -47,6 +49,10 @@ class AlreadyMemberError(Exception):
 
 class JoinRefusedError(Exception):
     pass
+
+
+def created_key(row: Membership | Invitation) -> Cursor:
+    return Cursor(row.created_at, row.id)
 
 
 def require_user(context: TenantContext) -> UUID:
@@ -112,15 +118,21 @@ class Memberships:
             raise MembershipNotFoundError
         return membership
 
-    async def mine(self, context: TenantContext) -> Sequence[Membership]:
+    async def mine(
+        self, context: TenantContext, limit: int, after: Cursor | None
+    ) -> Page[Membership]:
         user_id = require_user(context)
         async with self.uow_factory(context) as uow:
-            return await uow.memberships.for_user(user_id)
+            rows = await uow.memberships.for_user(user_id, limit, after)
+        return page_of(rows, limit, created_key)
 
-    async def of_my_store(self, context: TenantContext) -> Sequence[Membership]:
+    async def of_my_store(
+        self, context: TenantContext, limit: int, after: Cursor | None
+    ) -> Page[Membership]:
         store_id = require_store(context)
         async with self.uow_factory(context) as uow:
-            return await uow.memberships.for_store(store_id)
+            rows = await uow.memberships.for_store(store_id, limit, after)
+        return page_of(rows, limit, created_key)
 
     async def decide(
         self, context: TenantContext, membership_id: UUID, approve: bool
@@ -159,10 +171,13 @@ class Memberships:
             await uow.invitations.add(invitation, hash_token(token))
         return IssuedInvitation(invitation, token)
 
-    async def invitations(self, context: TenantContext) -> Sequence[Invitation]:
+    async def invitations(
+        self, context: TenantContext, limit: int, after: Cursor | None
+    ) -> Page[Invitation]:
         store_id = require_store(context)
         async with self.uow_factory(context) as uow:
-            return await uow.invitations.for_store(store_id)
+            rows = await uow.invitations.for_store(store_id, limit, after)
+        return page_of(rows, limit, created_key)
 
     async def revoke(self, context: TenantContext, invitation_id: UUID) -> Invitation:
         require_store(context)

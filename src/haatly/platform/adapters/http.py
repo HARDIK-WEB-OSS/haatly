@@ -1,10 +1,10 @@
 import logging
 import secrets
-from collections.abc import Collection
-from typing import Any
+from collections.abc import Callable, Collection
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BeforeValidator, ConfigDict, StringConstraints
@@ -12,6 +12,14 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from haatly.platform.domain.pagination import (
+    MAX_PAGE_SIZE,
+    Cursor,
+    InvalidCursorError,
+    Page,
+    decode_cursor,
+    encode_cursor,
+)
 from haatly.platform.domain.rate_limits import RateLimitedError
 
 logger = logging.getLogger("haatly.http")
@@ -56,6 +64,24 @@ NonBlank = AfterValidator(require_content)
 
 def examples(*values: dict[str, Any]) -> ConfigDict:
     return ConfigDict(extra="forbid", json_schema_extra={"examples": list(values)})
+
+
+def page_after(after: Annotated[str | None, Query(max_length=200)] = None) -> Cursor | None:
+    if after is None:
+        return None
+    try:
+        return decode_cursor(after)
+    except InvalidCursorError as error:
+        raise ApiError(400, "invalid_cursor", "the cursor is not valid") from error
+
+
+PageAfter = Annotated[Cursor | None, Depends(page_after)]
+PageSize = Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)]
+
+
+def page_body[T](page: Page[T], item: Callable[[T], Any]) -> dict[str, Any]:
+    cursor = None if page.next is None else encode_cursor(page.next)
+    return {"items": [item(value) for value in page.items], "next": cursor}
 
 
 def bounded(max_length: int) -> StringConstraints:

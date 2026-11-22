@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -6,8 +5,11 @@ from haatly.platform.kernel import (
     ActorRole,
     AuditAction,
     Clock,
+    Cursor,
     IdSource,
+    Page,
     TenantContext,
+    page_of,
     record_audit,
 )
 from haatly.stores.app.ports import StoresUnitOfWorkFactory
@@ -27,6 +29,17 @@ ADMIN_TRANSITIONS = {
 
 
 class StoreNotFoundError(LookupError):
+    pass
+
+
+def store_key(store: Store) -> Cursor:
+    return Cursor(store.created_at, store.id)
+
+
+MAX_FEE_BPS = 10_000
+
+
+class InvalidFeeError(ValueError):
     pass
 
 
@@ -90,11 +103,27 @@ class Stores:
             raise StoreNotFoundError
         return updated
 
-    async def by_status(self, context: TenantContext, status: StoreStatus) -> Sequence[Store]:
+    async def by_status(
+        self, context: TenantContext, status: StoreStatus, limit: int, after: Cursor | None
+    ) -> Page[Store]:
         if context.role is not ActorRole.ADMIN:
             raise NotAllowedError
         async with self.uow_factory(context) as uow:
-            return await uow.stores.with_status(status, 200)
+            rows = await uow.stores.with_status(status, limit, after)
+        return page_of(rows, limit, store_key)
+
+    async def set_platform_fee(self, context: TenantContext, store_id: UUID, bps: int) -> int:
+        if context.role is not ActorRole.ADMIN:
+            raise NotAllowedError
+        if isinstance(bps, bool) or not 0 <= bps <= MAX_FEE_BPS:
+            raise InvalidFeeError
+        async with self.uow_factory(context) as uow:
+            if not await uow.stores.set_platform_fee(store_id, bps, self.clock.now()):
+                raise StoreNotFoundError
+            details = {"platform_fee_bps": bps}
+            what = AuditAction("store.platform_fee_changed", "store", store_id, details)
+            await record_audit(uow, self.ids, self.clock, what)
+        return bps
 
     async def moderate(self, context: TenantContext, store_id: UUID, action: str) -> Store:
         if context.role is not ActorRole.ADMIN:

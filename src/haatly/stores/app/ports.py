@@ -4,7 +4,7 @@ from typing import Protocol, Self
 from uuid import UUID
 
 from haatly.identity.kernel import SessionRepository
-from haatly.platform.kernel import TenantContext, UnitOfWork
+from haatly.platform.kernel import Cursor, TenantContext, UnitOfWork
 from haatly.stores.domain.model import Store, StoreChanges, StoreStatus
 
 
@@ -27,11 +27,15 @@ class StoreRepository(Protocol):
         self, store_id: UUID, changes: StoreChanges, now: datetime
     ) -> Store | None: ...
 
+    async def set_platform_fee(self, store_id: UUID, bps: int, now: datetime) -> bool: ...
+
     async def set_status(
         self, store_id: UUID, expected: StoreStatus, status: StoreStatus, now: datetime
     ) -> Store | None: ...
 
-    async def with_status(self, status: StoreStatus, limit: int) -> Sequence[Store]: ...
+    async def with_status(
+        self, status: StoreStatus, limit: int, after: Cursor | None
+    ) -> Sequence[Store]: ...
 
 
 class StoresUnitOfWork(UnitOfWork, Protocol):

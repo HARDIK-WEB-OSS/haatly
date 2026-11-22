@@ -4,7 +4,7 @@ from typing import Protocol, Self
 from uuid import UUID
 
 from haatly.membership.domain.model import Invitation, Membership, MembershipStatus
-from haatly.platform.kernel import TenantContext, UnitOfWork
+from haatly.platform.kernel import Cursor, TenantContext, UnitOfWork
 
 
 class MembershipRepository(Protocol):
@@ -18,9 +18,13 @@ class MembershipRepository(Protocol):
 
     async def get(self, membership_id: UUID) -> Membership | None: ...
 
-    async def for_user(self, user_id: UUID) -> Sequence[Membership]: ...
+    async def for_user(
+        self, user_id: UUID, limit: int, after: Cursor | None
+    ) -> Sequence[Membership]: ...
 
-    async def for_store(self, store_id: UUID) -> Sequence[Membership]: ...
+    async def for_store(
+        self, store_id: UUID, limit: int, after: Cursor | None
+    ) -> Sequence[Membership]: ...
 
     async def set_status(
         self,
@@ -38,7 +42,9 @@ class InvitationRepository(Protocol):
 
     async def claim(self, invitation_id: UUID, user_id: UUID, now: datetime) -> bool: ...
 
-    async def for_store(self, store_id: UUID) -> Sequence[Invitation]: ...
+    async def for_store(
+        self, store_id: UUID, limit: int, after: Cursor | None
+    ) -> Sequence[Invitation]: ...
 
     async def revoke(self, invitation_id: UUID, now: datetime) -> Invitation | None: ...
 

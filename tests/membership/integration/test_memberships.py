@@ -31,7 +31,9 @@ async def test_a_buyer_requests_to_join_and_the_seller_decides(api: Api, seeder:
     again = await api.call("POST", f"/v1/stores/{store_id}/join", token=buyer.token)
     assert again.json()["id"] == joined.json()["id"]
     members = await api.call("GET", "/v1/seller/members", token=owner.token)
-    assert [(m["email"], m["status"]) for m in members.json()] == [(buyer.email, "pending")]
+    assert [(m["email"], m["status"]) for m in members.json()["items"]] == [
+        (buyer.email, "pending")
+    ]
     membership_id = joined.json()["id"]
     approved = await api.call(
         "POST", f"/v1/seller/members/{membership_id}/approve", token=owner.token
@@ -41,7 +43,7 @@ async def test_a_buyer_requests_to_join_and_the_seller_decides(api: Api, seeder:
     assert twice.status_code == 409
     assert twice.json()["error"]["code"] == "already_decided"
     mine = await api.call("GET", "/v1/me/memberships", token=buyer.token)
-    assert [(m["store_id"], m["status"]) for m in mine.json()] == [(store_id, "active")]
+    assert [(m["store_id"], m["status"]) for m in mine.json()["items"]] == [(store_id, "active")]
 
 
 async def test_a_blocked_buyer_cannot_rejoin_or_use_an_invitation(api: Api, seeder: Seeder) -> None:
@@ -63,7 +65,7 @@ async def test_a_blocked_buyer_cannot_rejoin_or_use_an_invitation(api: Api, seed
     )
     assert accepted.status_code == 403
     listed = await api.call("GET", "/v1/seller/invitations", token=owner.token)
-    assert [item["accepted"] for item in listed.json()] == [False]
+    assert [item["accepted"] for item in listed.json()["items"]] == [False]
 
 
 async def test_join_refusals(api: Api, seeder: Seeder) -> None:
@@ -193,12 +195,12 @@ async def test_rls_hides_other_stores_memberships_even_from_direct_queries(
     factory = SqlMembershipUnitOfWorkFactory(app_engine)
     seller_a = TenantContext(ActorRole.SELLER, owner_a.user_id, store_a.id)
     async with factory(seller_a) as uow:
-        assert await uow.memberships.for_store(store_b.id) == []
-        assert await uow.invitations.for_store(store_b.id) == []
+        assert await uow.memberships.for_store(store_b.id, 50, None) == []
+        assert await uow.invitations.for_store(store_b.id, 50, None) == []
     stranger = await seeder.user("stranger")
     async with factory(TenantContext(ActorRole.BUYER, stranger.user_id)) as uow:
         assert buyer.user_id is not None
-        assert await uow.memberships.for_user(buyer.user_id) == []
+        assert await uow.memberships.for_user(buyer.user_id, 50, None) == []
 
 
 async def test_join_requests_are_limited_to_twenty_an_hour_per_user(
@@ -226,7 +228,7 @@ async def test_invitations_are_limited_to_fifty_a_day_per_store(api: Api, seeder
     assert limited.status_code == 429
     assert int(limited.headers["retry-after"]) <= 86400
     listed = await api.call("GET", "/v1/seller/invitations", token=owner.token)
-    assert len(listed.json()) == 50
+    assert len(listed.json()["items"]) == 50
     other_owner, _ = await live_store_with_owner(seeder)
     other = await api.call("POST", "/v1/seller/invitations", token=other_owner.token, json=body)
     assert other.status_code == 201

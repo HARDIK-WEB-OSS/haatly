@@ -53,3 +53,27 @@ async def test_approving_twice_is_409_and_a_stranger_membership_is_404(
 
 async def test_tokens_hash_to_their_sha256_hex() -> None:
     assert hash_token("abc") == hashlib.sha256(b"abc").hexdigest()
+
+
+async def test_admin_store_list_pages_by_keyset(api: Api, seeder: Seeder) -> None:
+    admin = await seeder.user("admin", admin=True)
+    created = [
+        (await seeder.store(await seeder.user(f"o{i}"), StoreStatus.PENDING, published=False)).id
+        for i in range(5)
+    ]
+    seen: list[str] = []
+    url = "/v1/admin/stores?limit=2"
+    pages = 0
+    while True:
+        body = (await api.call("GET", url, token=admin.token)).json()
+        seen += [item["id"] for item in body["items"]]
+        pages += 1
+        if body["next"] is None:
+            break
+        url = f"/v1/admin/stores?limit=2&after={body['next']}"
+    assert seen == [str(store_id) for store_id in created]
+    assert pages == 3
+    bad = await api.call("GET", "/v1/admin/stores?after=not-a-cursor", token=admin.token)
+    assert bad.status_code == 400
+    too_big = await api.call("GET", "/v1/admin/stores?limit=101", token=admin.token)
+    assert too_big.status_code == 422

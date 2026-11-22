@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel
 
 from haatly.ordering.app.desk import OrderDesk
@@ -11,11 +11,10 @@ from haatly.ordering.app.ports import NotAllowedToBuyError, Order, OrderNotFound
 from haatly.ordering.domain.model import InvalidTransitionError, OrderStatus
 from haatly.platform.public import (
     ApiError,
-    Cursor,
-    InvalidCursorError,
     Page,
+    PageAfter,
+    PageSize,
     TenantContext,
-    decode_cursor,
     encode_cursor,
 )
 from haatly.stores.public import SellerContextDep, UserContextDep
@@ -82,19 +81,6 @@ def desk_of(request: Request) -> OrderDesk:
 DeskDep = Annotated[OrderDesk, Depends(desk_of)]
 
 
-def page_after(after: Annotated[str | None, Query(max_length=200)] = None) -> Cursor | None:
-    if after is None:
-        return None
-    try:
-        return decode_cursor(after)
-    except InvalidCursorError as error:
-        raise ApiError(status.HTTP_400_BAD_REQUEST, "invalid_cursor", "bad cursor") from error
-
-
-PageSize = Annotated[int, Query(ge=1, le=100)]
-AfterDep = Annotated[Cursor | None, Depends(page_after)]
-
-
 def not_found() -> ApiError:
     return ApiError(status.HTTP_404_NOT_FOUND, "not_found", "no such order")
 
@@ -118,7 +104,7 @@ router = APIRouter()
 
 @router.get("/orders")
 async def my_orders(
-    context: UserContextDep, desk: DeskDep, after: AfterDep, limit: PageSize = 50
+    context: UserContextDep, desk: DeskDep, after: PageAfter, limit: PageSize = 50
 ) -> OrderPageOut:
     try:
         return OrderPageOut.of(await desk.mine(context, limit, after))
@@ -138,7 +124,7 @@ async def cancel_order(order_id: UUID, context: UserContextDep, desk: DeskDep) -
 
 @router.get("/seller/orders")
 async def store_orders(
-    context: SellerContextDep, desk: DeskDep, after: AfterDep, limit: PageSize = 50
+    context: SellerContextDep, desk: DeskDep, after: PageAfter, limit: PageSize = 50
 ) -> OrderPageOut:
     return OrderPageOut.of(await desk.of_store(context, limit, after))
 

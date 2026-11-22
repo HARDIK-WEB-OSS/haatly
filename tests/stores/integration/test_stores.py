@@ -96,7 +96,7 @@ async def test_only_admins_moderate_and_each_transition_needs_the_right_state(
     buyer = await seeder.user("buyer")
     assert (await api.call("POST", f"{base}/approve", token=buyer.token)).status_code == 403
     pending = await api.call("GET", "/v1/admin/stores", token=admin.token)
-    assert str(store.id) in {item["id"] for item in pending.json()}
+    assert str(store.id) in {item["id"] for item in pending.json()["items"]}
     assert (await api.call("POST", f"{base}/suspend", token=admin.token)).status_code == 404
     steps = ("approve", "suspend", "reinstate")
     statuses = [
@@ -105,7 +105,7 @@ async def test_only_admins_moderate_and_each_transition_needs_the_right_state(
     ]
     assert statuses == ["active", "suspended", "active"]
     listed = await api.call("GET", "/v1/admin/stores?status=active", token=admin.token)
-    assert str(store.id) in {item["id"] for item in listed.json()}
+    assert str(store.id) in {item["id"] for item in listed.json()["items"]}
 
 
 async def test_a_seller_cannot_change_their_own_store_status(

@@ -21,7 +21,16 @@ from haatly.membership.domain.model import (
     MembershipLevel,
     MembershipStatus,
 )
-from haatly.platform.public import ApiError, NonBlank, NulStripped, bounded, examples
+from haatly.platform.public import (
+    ApiError,
+    NonBlank,
+    NulStripped,
+    PageAfter,
+    PageSize,
+    bounded,
+    examples,
+    page_body,
+)
 from haatly.stores.public import SellerContextDep, UserContextDep
 
 LabelText = Annotated[str, NulStripped, bounded(100), NonBlank]
@@ -107,19 +116,24 @@ async def join_store(
 
 @router.get("/me/memberships")
 async def my_memberships(
-    context: UserContextDep, memberships: MembershipsDep
-) -> list[MembershipOut]:
-    return [MembershipOut.of(item) for item in await memberships.mine(context)]
+    context: UserContextDep, memberships: MembershipsDep, after: PageAfter, limit: PageSize = 50
+) -> dict[str, Any]:
+    return page_body(await memberships.mine(context, limit, after), MembershipOut.of)
 
 
 @router.get("/seller/members")
 async def store_members(
-    context: SellerContextDep, memberships: MembershipsDep, request: Request
-) -> list[MemberOut]:
-    members = await memberships.of_my_store(context)
-    emails = await accounts_of(request).emails([member.user_id for member in members])
-    return [
-        MemberOut(
+    context: SellerContextDep,
+    memberships: MembershipsDep,
+    request: Request,
+    after: PageAfter,
+    limit: PageSize = 50,
+) -> dict[str, Any]:
+    page = await memberships.of_my_store(context, limit, after)
+    emails = await accounts_of(request).emails([member.user_id for member in page.items])
+
+    def member_out(member: Membership) -> MemberOut:
+        return MemberOut(
             id=member.id,
             store_id=member.store_id,
             level=member.level,
@@ -127,8 +141,8 @@ async def store_members(
             user_id=member.user_id,
             email=emails.get(member.user_id, ""),
         )
-        for member in members
-    ]
+
+    return page_body(page, member_out)
 
 
 async def decide(
@@ -167,9 +181,9 @@ async def create_invitation(
 
 @router.get("/seller/invitations")
 async def list_invitations(
-    context: SellerContextDep, memberships: MembershipsDep
-) -> list[InvitationOut]:
-    return [InvitationOut.of(item) for item in await memberships.invitations(context)]
+    context: SellerContextDep, memberships: MembershipsDep, after: PageAfter, limit: PageSize = 50
+) -> dict[str, Any]:
+    return page_body(await memberships.invitations(context, limit, after), InvitationOut.of)
 
 
 @router.post("/seller/invitations/{invitation_id}/revoke")

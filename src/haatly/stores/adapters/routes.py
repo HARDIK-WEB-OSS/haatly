@@ -1,8 +1,8 @@
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from haatly.identity.public import (
     Principal,
@@ -15,8 +15,11 @@ from haatly.platform.public import (
     ApiError,
     NonBlank,
     NulStripped,
+    PageAfter,
+    PageSize,
     TenantContext,
     bounded,
+    page_body,
 )
 from haatly.stores.app.callers import Callers
 from haatly.stores.app.ports import AlreadyOwnsStoreError, SlugTakenError
@@ -46,6 +49,18 @@ class NewStore(BaseModel):
     )
     name: NameText
     slug: SlugText
+
+
+class FeeIn(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra={"examples": [{"platform_fee_bps": 250}]}
+    )
+    platform_fee_bps: Annotated[int, Field(ge=0, le=10_000, strict=True)]
+
+
+class FeeOut(BaseModel):
+    store_id: UUID
+    platform_fee_bps: int
 
 
 class StorePatch(BaseModel):
@@ -188,9 +203,11 @@ async def update_own_store(
 async def stores_by_status(
     context: AdminContextDep,
     stores: StoresDep,
+    after: PageAfter,
     status: StoreStatus = StoreStatus.PENDING,
-) -> list[StoreOut]:
-    return [StoreOut.of(store) for store in await stores.by_status(context, status)]
+    limit: PageSize = 50,
+) -> dict[str, Any]:
+    return page_body(await stores.by_status(context, status, limit, after), StoreOut.of)
 
 
 async def moderate(context: TenantContext, stores: Stores, store_id: UUID, action: str) -> StoreOut:
@@ -213,3 +230,14 @@ async def suspend_store(store_id: UUID, context: AdminContextDep, stores: Stores
 @router.post("/admin/stores/{store_id}/reinstate")
 async def reinstate_store(store_id: UUID, context: AdminContextDep, stores: StoresDep) -> StoreOut:
     return await moderate(context, stores, store_id, "reinstate")
+
+
+@router.put("/admin/stores/{store_id}/platform-fee")
+async def set_platform_fee(
+    store_id: UUID, body: FeeIn, context: AdminContextDep, stores: StoresDep
+) -> FeeOut:
+    try:
+        bps = await stores.set_platform_fee(context, store_id, body.platform_fee_bps)
+    except StoreNotFoundError as error:
+        raise NOT_FOUND from error
+    return FeeOut(store_id=store_id, platform_fee_bps=bps)

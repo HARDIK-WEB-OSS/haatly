@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from haatly.ledger.public import IntentStatus, LedgerUnavailableError
@@ -427,3 +428,54 @@ async def test_the_refund_consumer_ignores_an_order_without_a_capture(
         app_engine, "SELECT count(*) FROM platform.jobs WHERE kind = 'payments.start_refund'"
     )
     assert jobs == 0
+
+
+async def test_an_admin_sets_the_fee_and_checkout_snapshots_it(
+    api: Api, seeder: Seeder, app_engine: AsyncEngine
+) -> None:
+    shop, buyer = await shop_and_buyer(api, seeder)
+    admin = await seeder.user("admin", admin=True)
+    path = f"/v1/admin/stores/{shop.store.id}/platform-fee"
+    refused = await api.call("PUT", path, token=shop.owner.token, json={"platform_fee_bps": 1})
+    assert refused.status_code == 403
+    changed = await api.call("PUT", path, token=admin.token, json={"platform_fee_bps": 250})
+    assert changed.json() == {"store_id": str(shop.store.id), "platform_fee_bps": 250}
+    missing = f"/v1/admin/stores/{uuid4()}/platform-fee"
+    unknown = await api.call("PUT", missing, token=admin.token, json={"platform_fee_bps": 1})
+    assert unknown.status_code == 404
+    placed = (await check_out(api, buyer, checkout_body(shop), "k")).json()
+    await api.call("PUT", path, token=admin.token, json={"platform_fee_bps": 900})
+    snapshotted = await count(
+        app_engine,
+        "SELECT platform_fee_bps FROM ordering.orders WHERE id = :o",
+        o=placed["order"]["id"],
+    )
+    assert snapshotted == 250
+    audits = await count(
+        app_engine,
+        "SELECT count(*) FROM platform.audit_log WHERE action = 'store.platform_fee_changed'",
+    )
+    assert audits == 2
+
+
+async def seller_sets_fee(engine: AsyncEngine, shop: Shop) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "SELECT set_config('app.role', 'seller', true), "
+                "set_config('app.user_id', :u, true), set_config('app.store_id', :s, true)"
+            ),
+            {"u": str(shop.owner.user_id), "s": str(shop.store.id)},
+        )
+        await connection.execute(
+            text("UPDATE stores.stores SET platform_fee_bps = 10 WHERE id = :s"),
+            {"s": str(shop.store.id)},
+        )
+
+
+async def test_a_seller_cannot_change_its_own_fee_even_in_sql(
+    api: Api, seeder: Seeder, app_engine: AsyncEngine
+) -> None:
+    shop, _ = await shop_and_buyer(api, seeder)
+    with pytest.raises(DBAPIError, match="only an admin may change the platform fee"):
+        await seller_sets_fee(app_engine, shop)
