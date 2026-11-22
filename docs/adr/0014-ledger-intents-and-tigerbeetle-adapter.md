@@ -188,7 +188,8 @@ the start script is unchanged. Measured on 2026-11-21 against `ghcr.io/tigerbeet
 
 ## Consequences
 
-- The test TigerBeetle runs in testcontainers with `seccomp=unconfined` and its data file on a
-  tmpfs. It is shared by the whole session, so tests use fresh UUIDv7-derived ids, and reconciler
+- The test TigerBeetle runs in testcontainers with `seccomp=unconfined`. Its data file was on a
+  tmpfs until 2026-11-22; it now lives in the container's own disk layer, because a tmpfs keeps
+  the 1.1 GB file in RAM and a full `check` run was killed for lack of memory. It is shared by the whole session, so tests use fresh UUIDv7-derived ids, and reconciler
   tests start the cursor at the newest transfer.
 - Expiry tests use 2 s timeouts and real sleeps, because TigerBeetle's clock cannot be injected.

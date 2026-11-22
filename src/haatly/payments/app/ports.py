@@ -1,0 +1,188 @@
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol, Self
+from uuid import UUID
+
+from haatly.ordering.kernel import OrderingUnitOfWork, Placer
+from haatly.payments.domain.model import PaymentStatus, RefundStatus
+from haatly.platform.kernel import JsonObject, TenantContext
+
+
+class ProviderUnavailableError(RuntimeError):
+    pass
+
+
+class ProviderRejectedError(RuntimeError):
+    def __init__(self, code: str) -> None:
+        super().__init__(f"the provider refused the request: {code}")
+        self.code = code
+
+
+class ProviderMismatchError(RuntimeError):
+    pass
+
+
+class RecordMissingError(LookupError):
+    pass
+
+
+def found[T](value: T | None) -> T:
+    if value is None:
+        raise RecordMissingError
+    return value
+
+
+@dataclass(frozen=True)
+class ProviderOrder:
+    id: str
+    receipt: str
+    amount_paise: int
+    status: str
+
+
+@dataclass(frozen=True)
+class ProviderPayment:
+    id: str
+    order_id: str
+    amount_paise: int
+    status: str
+
+
+@dataclass(frozen=True)
+class ProviderRefund:
+    id: str
+    payment_id: str
+    amount_paise: int
+    status: str
+    receipt: str | None
+
+
+class PaymentProvider(Protocol):
+    @property
+    def key_id(self) -> str: ...
+
+    async def create_order(self, amount_paise: int, receipt: str) -> ProviderOrder: ...
+
+    async def order_by_receipt(self, receipt: str) -> ProviderOrder | None: ...
+
+    async def order_payments(self, provider_order_id: str) -> Sequence[ProviderPayment]: ...
+
+    async def create_refund(
+        self, provider_payment_id: str, amount_paise: int, refund_id: str
+    ) -> ProviderRefund: ...
+
+    async def payment_refunds(self, provider_payment_id: str) -> Sequence[ProviderRefund]: ...
+
+
+@dataclass(frozen=True)
+class Payment:
+    id: UUID
+    order_id: UUID
+    store_id: UUID
+    placer: Placer
+    amount_paise: int
+    status: PaymentStatus
+    created_at: datetime
+    provider_order_id: str | None = None
+    provider_payment_id: str | None = None
+    captured_paise: int | None = None
+    failure_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Refund:
+    id: UUID
+    payment_id: UUID
+    order_id: UUID
+    store_id: UUID
+    amount_paise: int
+    reason: str
+    status: RefundStatus
+    provider_refund_id: str | None = None
+
+
+@dataclass(frozen=True)
+class InboxEntry:
+    id: UUID
+    event_key: str
+    payload: JsonObject
+    status: str
+
+
+@dataclass(frozen=True)
+class DeadLetter:
+    id: UUID
+    event_key: str
+    event_type: str | None
+    error: str | None
+    received_at: datetime
+
+
+class PaymentRepository(Protocol):
+    async def add(self, payment: Payment, now: datetime) -> None: ...
+
+    async def get(self, payment_id: UUID) -> Payment | None: ...
+
+    async def for_order(self, order_id: UUID) -> Payment | None: ...
+
+    async def by_provider_order(self, provider_order_id: str) -> Payment | None: ...
+
+    async def opened(self, payment_id: UUID, provider_order_id: str, now: datetime) -> bool: ...
+
+    async def captured(
+        self, payment_id: UUID, provider_payment_id: str, amount_paise: int, now: datetime
+    ) -> bool: ...
+
+    async def failed(self, payment_id: UUID, reason: str, now: datetime) -> bool: ...
+
+    async def awaiting(
+        self, created_after: datetime, created_before: datetime, limit: int
+    ) -> Sequence[Payment]: ...
+
+
+class RefundRepository(Protocol):
+    async def add(self, refund: Refund, now: datetime) -> None: ...
+
+    async def get(self, refund_id: UUID) -> Refund | None: ...
+
+    async def for_payment(self, payment_id: UUID) -> Sequence[Refund]: ...
+
+    async def by_provider_id(self, provider_refund_id: str) -> Refund | None: ...
+
+    async def submitted(self, refund_id: UUID, provider_refund_id: str, now: datetime) -> bool: ...
+
+    async def settle(
+        self, refund_id: UUID, status: RefundStatus, reason: str | None, now: datetime
+    ) -> bool: ...
+
+
+class InboxRepository(Protocol):
+    async def add(self, entry: InboxEntry, now: datetime) -> bool: ...
+
+    async def get(self, entry_id: UUID) -> InboxEntry | None: ...
+
+    async def mark(
+        self, entry_id: UUID, status: str, event_type: str | None, error: str | None, now: datetime
+    ) -> None: ...
+
+    async def dead_lettered(self, limit: int) -> Sequence[DeadLetter]: ...
+
+
+class PaymentRecords(Protocol):
+    @property
+    def payments(self) -> PaymentRepository: ...
+
+    @property
+    def refunds(self) -> RefundRepository: ...
+
+    @property
+    def inbox(self) -> InboxRepository: ...
+
+
+class PaymentsUnitOfWork(OrderingUnitOfWork, PaymentRecords, Protocol):
+    async def __aenter__(self) -> Self: ...
+
+
+class PaymentsUnitOfWorkFactory(Protocol):
+    def __call__(self, context: TenantContext) -> PaymentsUnitOfWork: ...

@@ -58,6 +58,7 @@ SYNTAX_BY_SUFFIX: dict[str, Syntax] = {
     ".lock": TOML,
     ".mako": HASH,
     ".sh": HASH,
+    ".json": PLAIN,
 }
 SYNTAX_BY_NAME: dict[str, Syntax] = {
     "Dockerfile": HASH,

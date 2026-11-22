@@ -1,0 +1,155 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import timedelta
+
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from haatly.inventory.public import (
+    STOCK_LEVELS_CONSUMER,
+    Holds,
+    SqlInventoryUnitOfWorkFactory,
+    Stock,
+    stock_levels_consumer,
+)
+from haatly.ledger.public import (
+    INTENT_SETTLED,
+    IntentApplier,
+    LedgerGateway,
+    LedgerSettings,
+    SqlLedgerUnitOfWorkFactory,
+)
+from haatly.ordering.public import (
+    ORDER_CHANGED,
+    ORDER_SETTLEMENT_CONSUMER,
+    OrderDesk,
+    Ordering,
+    OrderJobs,
+    SqlOrderingUnitOfWorkFactory,
+    expire_task,
+    order_settlement_consumer,
+)
+from haatly.payments.public import (
+    REFUND_CONSUMER,
+    Captures,
+    Checkout,
+    FakeRazorpay,
+    PaymentDesk,
+    PaymentProvider,
+    PaymentSettings,
+    Poller,
+    ProviderKind,
+    RazorpayHttp,
+    Refunds,
+    SqlPaymentsUnitOfWorkFactory,
+    WebhookInbox,
+    WebhookWorker,
+    payment_job_handlers,
+    poll_task,
+    razorpay_client,
+    refund_consumer,
+)
+from haatly.platform.public import (
+    Clock,
+    EventConsumer,
+    IdSource,
+    JobHandler,
+    PeriodicTask,
+    Subscriptions,
+    SystemClock,
+    Uuid7Source,
+)
+
+
+@dataclass
+class Commerce:
+    stock: Stock
+    ordering: Ordering
+    order_desk: OrderDesk
+    order_jobs: OrderJobs
+    checkout: Checkout
+    payment_desk: PaymentDesk
+    captures: Captures
+    refunds: Refunds
+    poller: Poller
+    webhook_inbox: WebhookInbox
+    webhook_worker: WebhookWorker
+
+    def handlers(self) -> dict[str, JobHandler]:
+        ordering = dict(self.order_jobs.handlers())
+        payments = payment_job_handlers(
+            self.checkout, self.poller, self.refunds, self.webhook_worker
+        )
+        return ordering | payments
+
+
+@asynccontextmanager
+async def payment_provider(settings: PaymentSettings) -> AsyncIterator[PaymentProvider]:
+    if settings.payments_provider is ProviderKind.FAKE:
+        yield FakeRazorpay()
+        return
+    key_id = settings.razorpay_key_id.get_secret_value()
+    client = razorpay_client(
+        settings.razorpay_base_url,
+        key_id,
+        settings.razorpay_key_secret.get_secret_value(),
+        settings.razorpay_timeout_seconds,
+    )
+    async with client:
+        yield RazorpayHttp(client, key_id)
+
+
+def build_commerce(
+    engine: AsyncEngine,
+    gateway: LedgerGateway,
+    provider: PaymentProvider,
+    ledger: LedgerSettings,
+    payments: PaymentSettings,
+) -> Commerce:
+    clock = SystemClock()
+    ids = Uuid7Source(clock)
+    backstop = timedelta(seconds=ledger.ledger_backstop_seconds)
+    applier = IntentApplier(SqlLedgerUnitOfWorkFactory(engine), gateway, ids, clock)
+    orders_uow = SqlOrderingUnitOfWorkFactory(engine)
+    payments_uow = SqlPaymentsUnitOfWorkFactory(engine)
+    ordering = Ordering(ids, clock, Holds(ids, clock, backstop), payments.order_hold_seconds)
+    captures = Captures(payments_uow, ordering, applier, clock)
+    refunds = Refunds(payments_uow, ordering, provider, ids, clock)
+    secret = payments.razorpay_webhook_secret.get_secret_value()
+    return Commerce(
+        stock=Stock(SqlInventoryUnitOfWorkFactory(engine), applier, ids, clock, backstop),
+        ordering=ordering,
+        order_desk=OrderDesk(orders_uow, ordering, applier),
+        order_jobs=OrderJobs(orders_uow, ordering, applier),
+        checkout=Checkout(payments_uow, ordering, applier, provider, ids, clock),
+        payment_desk=PaymentDesk(payments_uow, provider.key_id),
+        captures=captures,
+        refunds=refunds,
+        poller=Poller(payments_uow, provider, captures, clock),
+        webhook_inbox=WebhookInbox(payments_uow, ids, clock, secret),
+        webhook_worker=WebhookWorker(payments_uow, captures, refunds, clock),
+    )
+
+
+def commerce_consumers(ids: IdSource, clock: Clock) -> dict[str, EventConsumer]:
+    return {
+        STOCK_LEVELS_CONSUMER: stock_levels_consumer(clock),
+        ORDER_SETTLEMENT_CONSUMER: order_settlement_consumer(ids, clock),
+        REFUND_CONSUMER: refund_consumer(ids, clock),
+    }
+
+
+def commerce_subscriptions() -> Subscriptions:
+    return Subscriptions(
+        {
+            INTENT_SETTLED: (STOCK_LEVELS_CONSUMER, ORDER_SETTLEMENT_CONSUMER),
+            ORDER_CHANGED: (REFUND_CONSUMER,),
+        }
+    )
+
+
+def commerce_tasks(payments: PaymentSettings) -> tuple[PeriodicTask, ...]:
+    return (
+        expire_task(timedelta(seconds=payments.orders_expire_every_seconds)),
+        poll_task(timedelta(seconds=payments.payments_poll_every_seconds)),
+    )

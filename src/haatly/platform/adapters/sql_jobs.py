@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Row, and_, or_, select, update
+from sqlalchemy import ColumnElement, Row, and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -120,10 +120,5 @@ class SqlJobRepository:
         ]
 
     async def revive(self, job_id: UUID, now: datetime) -> bool:
-        statement = (
-            update(jobs)
-            .where(jobs.c.id == job_id, jobs.c.status == JobStatus.DEAD)
-            .values(status=JobStatus.QUEUED, attempts=0, run_after=now, updated_at=now)
-            .returning(jobs.c.id)
-        )
-        return (await self.connection.execute(statement)).first() is not None
+        revived = await self.connection.scalar(select(func.platform.revive_dead_job(job_id, now)))
+        return bool(revived)

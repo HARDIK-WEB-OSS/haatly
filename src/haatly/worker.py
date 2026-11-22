@@ -5,14 +5,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
-from haatly.inventory.public import (
-    STOCK_LEVELS_CONSUMER,
-    OnHandProjection,
-    SqlInventoryUnitOfWorkFactory,
-    stock_levels_consumer,
-)
+from haatly.inventory.public import OnHandProjection, SqlInventoryUnitOfWorkFactory
 from haatly.ledger.public import (
-    INTENT_SETTLED,
     IntentApplier,
     LedgerSettings,
     Reconciler,
@@ -21,6 +15,7 @@ from haatly.ledger.public import (
     open_tigerbeetle,
     reconcile_task,
 )
+from haatly.payments.public import PaymentSettings
 from haatly.platform.public import (
     DELIVER_EVENT_JOB,
     DbRole,
@@ -32,7 +27,6 @@ from haatly.platform.public import (
     Scheduler,
     Settings,
     SqlUnitOfWorkFactory,
-    Subscriptions,
     SystemClock,
     Uuid7Source,
     Worker,
@@ -41,21 +35,29 @@ from haatly.platform.public import (
     plain_dsn,
     unit_random,
 )
+from haatly.services import (
+    build_commerce,
+    commerce_consumers,
+    commerce_subscriptions,
+    commerce_tasks,
+    payment_provider,
+)
 
 
 @asynccontextmanager
-async def built_worker(settings: Settings, ledger: LedgerSettings) -> AsyncIterator[Worker]:
+async def built_worker(
+    settings: Settings, ledger: LedgerSettings, payments: PaymentSettings
+) -> AsyncIterator[Worker]:
     url = database_url(settings, DbRole.APP)
     engine = create_engine(url, pool_size=4)
     clock = SystemClock()
     ids = Uuid7Source(clock)
     uow_factory = SqlUnitOfWorkFactory(engine)
     ledger_uow_factory = SqlLedgerUnitOfWorkFactory(engine)
-    consumers = {STOCK_LEVELS_CONSUMER: stock_levels_consumer(clock)}
-    delivery = EventDelivery(uow_factory, clock, consumers=consumers)
-    subscriptions = Subscriptions({INTENT_SETTLED: (STOCK_LEVELS_CONSUMER,)})
+    delivery = EventDelivery(uow_factory, clock, consumers=commerce_consumers(ids, clock))
     wakeup = PgWakeup(plain_dsn(url))
-    async with open_tigerbeetle(ledger) as gateway:
+    async with open_tigerbeetle(ledger) as gateway, payment_provider(payments) as provider:
+        commerce = build_commerce(engine, gateway, provider, ledger, payments)
         applier = IntentApplier(ledger_uow_factory, gateway, ids, clock)
         reconciler = Reconciler(
             ledger_uow_factory,
@@ -65,10 +67,15 @@ async def built_worker(settings: Settings, ledger: LedgerSettings) -> AsyncItera
             projections=(OnHandProjection(SqlInventoryUnitOfWorkFactory(engine)),),
             grace=timedelta(seconds=ledger.ledger_backstop_seconds),
         )
-        handlers = {DELIVER_EVENT_JOB: delivery} | ledger_job_handlers(applier, reconciler)
-        tasks = (reconcile_task(timedelta(seconds=ledger.ledger_reconcile_every_seconds)),)
+        handlers = (
+            {DELIVER_EVENT_JOB: delivery}
+            | ledger_job_handlers(applier, reconciler)
+            | commerce.handlers()
+        )
+        every = timedelta(seconds=ledger.ledger_reconcile_every_seconds)
+        tasks = (reconcile_task(every), *commerce_tasks(payments))
         worker = Worker(
-            relay=OutboxRelay(uow_factory, ids, clock, subscriptions),
+            relay=OutboxRelay(uow_factory, ids, clock, commerce_subscriptions()),
             runner=JobRunner(uow_factory, clock, handlers, unit_random),
             scheduler=Scheduler(PgLeaderLock(plain_dsn(url)), uow_factory, ids, clock, tasks),
             wakeup=wakeup,
@@ -89,15 +96,15 @@ def install_stop_handlers(stop: asyncio.Event) -> None:
             loop.add_signal_handler(signal_number, stop.set)
 
 
-async def run(settings: Settings, ledger: LedgerSettings) -> None:
+async def run(settings: Settings, ledger: LedgerSettings, payments: PaymentSettings) -> None:
     stop = asyncio.Event()
     install_stop_handlers(stop)
-    async with built_worker(settings, ledger) as worker:
+    async with built_worker(settings, ledger, payments) as worker:
         await worker.run(stop)
 
 
 def main() -> None:
-    asyncio.run(run(Settings(), LedgerSettings()))
+    asyncio.run(run(Settings(), LedgerSettings(), PaymentSettings()))
 
 
 if __name__ == "__main__":

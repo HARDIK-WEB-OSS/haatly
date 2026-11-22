@@ -15,6 +15,7 @@ from testcontainers.core.wait_strategies import ExecWaitStrategy, LogMessageWait
 from haatly.identity.public import Argon2idHasher
 from haatly.ledger.public import LedgerSettings
 from haatly.main import create_app
+from haatly.payments.public import FakeRazorpay, PaymentSettings, ProviderKind
 from haatly.platform.public import (
     DbRole,
     Environment,
@@ -38,7 +39,14 @@ TEST_PASSWORDS = {
     "HAATLY_DB_APP_PASSWORD": "test-app",
     "HAATLY_DB_OPS_PASSWORD": "test-ops",
 }
+TEST_WEBHOOK_SECRET = "whsec_test_0123456789"
 TRUNCATED_TABLES = (
+    "payments.webhook_inbox",
+    "payments.refunds",
+    "payments.payments",
+    "ordering.order_events",
+    "ordering.order_lines",
+    "ordering.orders",
     "inventory.stock_levels",
     "inventory.movement_lines",
     "inventory.movements",
@@ -159,11 +167,26 @@ def seeder(app_engine: AsyncEngine, password_hash: str) -> Seeder:
     return Seeder(app_engine, password_hash)
 
 
+@pytest.fixture(scope="session")
+def payment_settings() -> PaymentSettings:
+    return PaymentSettings(
+        environment="test",
+        payments_provider=ProviderKind.FAKE,
+        razorpay_webhook_secret=SecretStr(TEST_WEBHOOK_SECRET),
+        order_hold_seconds=600,
+    )
+
+
 @pytest.fixture
 async def api(
-    migrated: Settings, app_engine: AsyncEngine, ledger_settings: LedgerSettings
+    migrated: Settings,
+    app_engine: AsyncEngine,
+    ledger_settings: LedgerSettings,
+    payment_settings: PaymentSettings,
 ) -> AsyncIterator[Api]:
-    app = create_app(migrated, ledger=ledger_settings)
+    app = create_app(
+        migrated, ledger=ledger_settings, payments=payment_settings, provider=FakeRazorpay()
+    )
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with (
         app.router.lifespan_context(app),
@@ -187,7 +210,6 @@ def tigerbeetle_container() -> Iterator[DockerContainer]:
             entrypoint=["/bin/sh", CONTAINER_SCRIPT],
             security_opt=["seccomp=unconfined"],
         )
-        .with_tmpfs_mount("/data")
         .waiting_for(LogMessageWaitStrategy("listening on"))
     )
     with container:

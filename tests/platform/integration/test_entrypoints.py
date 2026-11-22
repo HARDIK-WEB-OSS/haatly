@@ -10,6 +10,7 @@ from pydantic import SecretStr, ValidationError
 
 from haatly.ledger.public import LedgerSettings
 from haatly.main import create_app
+from haatly.payments.public import PaymentSettings
 from haatly.platform.public import Environment, Settings
 from haatly.worker import built_worker
 
@@ -109,12 +110,16 @@ def test_the_api_refuses_to_start_in_production_without_trusted_proxies(
         create_app()
 
 
+PERIODIC_TASKS = 3
+
+
 async def test_worker_runs_until_stopped(
     migrated: Settings, ledger_settings: LedgerSettings
 ) -> None:
     quick = migrated.model_copy(update={"worker_idle_seconds": 0.05})
-    async with built_worker(quick, ledger_settings) as worker:
-        assert await worker.run_once() == 2
+    async with built_worker(quick, ledger_settings, PaymentSettings(_env_file=None)) as worker:
+        scheduled_then_run = 2 * PERIODIC_TASKS
+        assert await worker.run_once() == scheduled_then_run
         stop = asyncio.Event()
         running = asyncio.create_task(worker.run(stop))
         await asyncio.sleep(0.3)

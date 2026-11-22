@@ -125,10 +125,12 @@ async def test_failures_back_off_then_die_and_can_be_revived(
     assert await runner.run_batch() == 0
     clock.advance(runner.policy.ceiling(1))
     assert await runner.run_batch() == 1
-    [dead] = await list_dead_jobs(uow_factory)
+    [dead] = await list_dead_jobs(uow_factory, SYSTEM)
     assert (dead.attempts, dead.last_error) == (2, "ProviderDownError: provider down")
-    assert await retry_dead_job(uow_factory, clock, dead.id)
-    assert not await retry_dead_job(uow_factory, clock, dead.id)
+    async with uow_factory(SYSTEM) as uow:
+        assert await retry_dead_job(uow, clock, dead.id)
+    async with uow_factory(SYSTEM) as uow:
+        assert not await retry_dead_job(uow, clock, dead.id)
     assert await status_counts(app_engine) == Counter({"queued": 1})
 
 
@@ -138,5 +140,5 @@ async def test_unknown_job_kind_is_recorded_as_a_failure(
     clock = FrozenClock()
     await enqueue_many(uow_factory, clock, 1, NewJob("test.work", max_attempts=1))
     await JobRunner(uow_factory, clock, {}, lambda: 0.0).run_batch()
-    [dead] = await list_dead_jobs(uow_factory)
+    [dead] = await list_dead_jobs(uow_factory, SYSTEM)
     assert dead.last_error == "no handler for job kind 'test.work'"

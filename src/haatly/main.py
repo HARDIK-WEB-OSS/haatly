@@ -1,6 +1,5 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import timedelta
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -16,18 +15,22 @@ from haatly.identity.public import (
     SqlIdentityUnitOfWorkFactory,
     identity_router,
 )
-from haatly.inventory.public import SqlInventoryUnitOfWorkFactory, Stock, inventory_router
-from haatly.ledger.public import (
-    IntentApplier,
-    LedgerSettings,
-    SqlLedgerUnitOfWorkFactory,
-    TigerBeetleGateway,
-    open_tigerbeetle,
-)
+from haatly.inventory.public import inventory_router
+from haatly.ledger.public import LedgerSettings, open_tigerbeetle
 from haatly.membership.public import (
     Memberships,
     SqlMembershipUnitOfWorkFactory,
     membership_router,
+)
+from haatly.ordering.public import ordering_router
+from haatly.payments.public import (
+    WEBHOOK_PATH,
+    PaymentProvider,
+    PaymentSettings,
+    SqlPaymentsUnitOfWorkFactory,
+    admin_operations_router,
+    checkout_page_router,
+    payments_router,
 )
 from haatly.platform.public import (
     DbRole,
@@ -45,6 +48,7 @@ from haatly.platform.public import (
     register_error_handlers,
 )
 from haatly.platform.public import router as platform_router
+from haatly.services import Commerce, build_commerce, payment_provider
 from haatly.stores.public import (
     Callers,
     SqlCallerUnitOfWorkFactory,
@@ -74,32 +78,52 @@ def attach_services(app: FastAPI, engine: AsyncEngine, hasher: PasswordHasher) -
     app.state.discovery = Discovery(SqlDiscoveryUnitOfWorkFactory(engine), clock)
 
 
-def stock_service(
-    engine: AsyncEngine, gateway: TigerBeetleGateway, ledger: LedgerSettings
-) -> Stock:
-    clock = SystemClock()
-    ids = Uuid7Source(clock)
-    applier = IntentApplier(SqlLedgerUnitOfWorkFactory(engine), gateway, ids, clock)
-    backstop = timedelta(seconds=ledger.ledger_backstop_seconds)
-    return Stock(SqlInventoryUnitOfWorkFactory(engine), applier, ids, clock, backstop)
+def attach_commerce(app: FastAPI, commerce: Commerce) -> None:
+    app.state.commerce = commerce
+    app.state.stock = commerce.stock
+    app.state.order_desk = commerce.order_desk
+    app.state.checkout = commerce.checkout
+    app.state.payment_desk = commerce.payment_desk
+    app.state.webhook_inbox = commerce.webhook_inbox
+    app.state.payments_uow = SqlPaymentsUnitOfWorkFactory(app.state.engine)
+
+
+@asynccontextmanager
+async def provider_for(
+    settings: PaymentSettings, given: PaymentProvider | None
+) -> AsyncIterator[PaymentProvider]:
+    if given is not None:
+        yield given
+        return
+    async with payment_provider(settings) as opened:
+        yield opened
 
 
 def create_app(
     settings: Settings | None = None,
     hasher: PasswordHasher | None = None,
     ledger: LedgerSettings | None = None,
+    payments: PaymentSettings | None = None,
+    provider: PaymentProvider | None = None,
 ) -> FastAPI:
     resolved = settings or Settings()
+    resolved_payments = payments or PaymentSettings()
     engine = create_engine(database_url(resolved, DbRole.APP))
 
     @asynccontextmanager
     async def lifespan(started: FastAPI) -> AsyncIterator[None]:
         try:
             resolved_ledger = ledger or LedgerSettings()
-            async with open_tigerbeetle(resolved_ledger) as gateway:
+            async with (
+                open_tigerbeetle(resolved_ledger) as gateway,
+                provider_for(resolved_payments, provider) as opened,
+            ):
                 started.state.ledger = gateway
                 started.state.readiness_probes["ledger"] = gateway.is_reachable
-                started.state.stock = stock_service(engine, gateway, resolved_ledger)
+                commerce = build_commerce(
+                    engine, gateway, opened, resolved_ledger, resolved_payments
+                )
+                attach_commerce(started, commerce)
                 yield
         finally:
             await engine.dispose()
@@ -117,11 +141,16 @@ def create_app(
     app.state.settings = resolved
     attach_services(app, engine, hasher or Argon2idHasher())
     register_error_handlers(app)
-    app.add_middleware(OriginCheckMiddleware, allowed_origin=resolved.public_origin)
+    app.add_middleware(
+        OriginCheckMiddleware,
+        allowed_origin=resolved.public_origin,
+        exempt_paths=(API_PREFIX + WEBHOOK_PATH,),
+    )
     app.add_middleware(RequestIdMiddleware)
     if resolved.trusted_proxy_list:
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=resolved.trusted_proxy_list)
     app.include_router(platform_router)
+    app.include_router(checkout_page_router)
     versioned = (
         identity_router,
         stores_router,
@@ -129,6 +158,9 @@ def create_app(
         catalog_router,
         discovery_router,
         inventory_router,
+        ordering_router,
+        payments_router,
+        admin_operations_router,
     )
     for router in versioned:
         app.include_router(router, prefix=API_PREFIX)

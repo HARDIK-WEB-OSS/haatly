@@ -14,7 +14,7 @@ from haatly.platform.app.ports import (
 from haatly.platform.domain.backoff import BackoffPolicy
 from haatly.platform.domain.clock import Clock
 from haatly.platform.domain.jobs import Bury, Job, NewJob, after_failure
-from haatly.platform.domain.tenancy import SYSTEM
+from haatly.platform.domain.tenancy import SYSTEM, TenantContext
 
 MAX_ERROR_LENGTH = 2000
 
@@ -69,11 +69,12 @@ class JobRunner:
                 await uow.jobs.reschedule(job, outcome.run_after, error, now)
 
 
-async def list_dead_jobs(uow_factory: UnitOfWorkFactory, limit: int = 100) -> list[DeadJob]:
-    async with uow_factory(SYSTEM) as uow:
+async def list_dead_jobs(
+    uow_factory: UnitOfWorkFactory, context: TenantContext, limit: int = 100
+) -> list[DeadJob]:
+    async with uow_factory(context) as uow:
         return await uow.jobs.list_dead(limit)
 
 
-async def retry_dead_job(uow_factory: UnitOfWorkFactory, clock: Clock, job_id: UUID) -> bool:
-    async with uow_factory(SYSTEM) as uow:
-        return await uow.jobs.revive(job_id, clock.now())
+async def retry_dead_job(uow: UnitOfWork, clock: Clock, job_id: UUID) -> bool:
+    return await uow.jobs.revive(job_id, clock.now())

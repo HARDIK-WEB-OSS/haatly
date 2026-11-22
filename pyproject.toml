@@ -14,6 +14,7 @@ dependencies = [
     "alembic>=1.17",
     "tigerbeetle==0.17.9",
     "argon2-cffi>=25.1",
+    "httpx>=0.28",
 ]
 
 [dependency-groups]
@@ -22,7 +23,6 @@ dev = [
     "pytest-cov>=7.0",
     "hypothesis>=6.140",
     "testcontainers>=4.13",
-    "httpx>=0.28",
     "ruff>=0.14",
     "mypy>=1.18",
     "import-linter>=2.5",
@@ -200,10 +200,35 @@ protected_modules = ["haatly.inventory.domain", "haatly.inventory.app", "haatly.
 allowed_importers = ["haatly.inventory"]
 
 [[tool.importlinter.contracts]]
+name = "ordering layers"
+type = "layers"
+layers = ["haatly.ordering.public", "haatly.ordering.adapters", "haatly.ordering.app", "haatly.ordering.domain"]
+
+[[tool.importlinter.contracts]]
+name = "ordering internals are reachable only through ordering.public"
+type = "protected"
+protected_modules = ["haatly.ordering.domain", "haatly.ordering.app", "haatly.ordering.adapters"]
+allowed_importers = ["haatly.ordering"]
+
+[[tool.importlinter.contracts]]
+name = "payments layers"
+type = "layers"
+layers = ["haatly.payments.public", "haatly.payments.adapters", "haatly.payments.app", "haatly.payments.domain"]
+
+[[tool.importlinter.contracts]]
+name = "payments internals are reachable only through payments.public"
+type = "protected"
+protected_modules = ["haatly.payments.domain", "haatly.payments.app", "haatly.payments.adapters"]
+allowed_importers = ["haatly.payments"]
+
+[[tool.importlinter.contracts]]
 name = "module dependency order"
 type = "layers"
 layers = [
     "haatly.main | haatly.worker",
+    "haatly.services",
+    "haatly.payments",
+    "haatly.ordering",
     "haatly.discovery | haatly.inventory",
     "haatly.catalog",
     "haatly.membership",
@@ -225,6 +250,8 @@ forbidden_modules = [
     "haatly.catalog.public",
     "haatly.discovery.public",
     "haatly.inventory.public",
+    "haatly.ordering.public",
+    "haatly.payments.public",
 ]
 
 [[tool.importlinter.contracts]]
@@ -243,6 +270,18 @@ forbidden_modules = ["sqlalchemy", "asyncpg", "httpx", "tigerbeetle"]
 name = "identity kernel does no I/O"
 type = "forbidden"
 source_modules = ["haatly.identity.kernel"]
+forbidden_modules = ["sqlalchemy", "asyncpg", "httpx", "tigerbeetle"]
+
+[[tool.importlinter.contracts]]
+name = "inventory kernel does no I/O"
+type = "forbidden"
+source_modules = ["haatly.inventory.kernel"]
+forbidden_modules = ["sqlalchemy", "asyncpg", "httpx", "tigerbeetle"]
+
+[[tool.importlinter.contracts]]
+name = "ordering kernel does no I/O"
+type = "forbidden"
+source_modules = ["haatly.ordering.kernel"]
 forbidden_modules = ["sqlalchemy", "asyncpg", "httpx", "tigerbeetle"]
 
 [[tool.importlinter.contracts]]

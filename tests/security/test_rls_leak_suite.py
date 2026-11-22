@@ -75,10 +75,10 @@ async def test_the_suite_catches_a_planted_leaky_route(
 async def test_a_route_with_an_unknown_path_parameter_fails_the_suite(
     api: Api, seeder: Seeder, app_engine: AsyncEngine
 ) -> None:
-    async def unknown(order_id: UUID) -> None:
+    async def unknown(widget_id: UUID) -> None:
         return None
 
-    app_of(api).add_api_route("/planted/orders/{order_id}", unknown, methods=["GET"])
-    case = next(c for c in route_cases(app_of(api)) if c.path == "/planted/orders/{order_id}")
-    with pytest.raises(SuiteSetupError, match="order_id"):
+    app_of(api).add_api_route("/planted/widgets/{widget_id}", unknown, methods=["GET"])
+    case = next(c for c in route_cases(app_of(api)) if c.path == "/planted/widgets/{widget_id}")
+    with pytest.raises(SuiteSetupError, match="widget_id"):
         await LeakSuite(api, seeder, app_engine).run([case])

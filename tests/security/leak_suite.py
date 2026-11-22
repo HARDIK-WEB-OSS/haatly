@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 from urllib.parse import urlencode
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
@@ -17,7 +18,8 @@ from starlette.routing import BaseRoute
 from haatly.catalog.public import Product, ProductStatus, ProductVisibility, Variant
 from haatly.discovery.public import PinCode
 from haatly.membership.public import Membership, MembershipLevel, MembershipStatus
-from haatly.platform.public import IDEMPOTENCY_HEADER
+from haatly.payments.public import WEBHOOK_PATH, hex_hmac
+from haatly.platform.public import IDEMPOTENCY_HEADER, SystemClock
 from haatly.stores.public import PriceVisibility, Store, StoreStatus
 from tests.world import ANONYMOUS, PASSWORD, Actor, Api, IssuedInvite, Seeder, unique
 
@@ -59,6 +61,10 @@ VICTIM_PIN = ("560001", 12.9716, 77.5946)
 OTHER_PIN = ("560002", 12.9750, 77.6000)
 PLACEHOLDER = re.compile(r"^\{(\w+)\}$")
 STOCKED_UNITS = 5
+WEBHOOK_SECRET = "whsec_test_0123456789"
+WEBHOOK_ROUTE = f"POST /v1{WEBHOOK_PATH}"
+ORDER_ROUTE_MARKERS = ("{order_id}", "/orders", "/checkout")
+STATIC_FILE = "checkout.js"
 
 
 class Mode(StrEnum):
@@ -140,12 +146,34 @@ class Tenant:
 
 
 @dataclass
+class VictimOrders:
+    pending: str
+    paid: str
+    shipped: str
+    address: str
+    payment_ids: tuple[str, ...]
+
+    def for_path(self, path: str) -> str:
+        if path.endswith("/ship"):
+            return self.paid
+        if path.endswith("/deliver"):
+            return self.shipped
+        return self.pending
+
+    @property
+    def secrets(self) -> set[str]:
+        return {self.pending, self.paid, self.shipped, self.address, *self.payment_ids}
+
+
+@dataclass
 class World:
     state: str
     victim: Tenant
     foreign: Tenant
     plain_buyer: Actor
     admin: Actor
+    orders: VictimOrders | None = None
+    dead_job_id: str = field(default_factory=lambda: str(uuid4()))
 
     @property
     def actors(self) -> dict[str, Actor]:
@@ -169,6 +197,9 @@ class World:
             "product_id": str(shop.members_only.product.id),
             "variant_id": str(shop.members_only.variant.id),
             "pin_code": shop.pin.pin_code,
+            "order_id": str(uuid4()) if self.orders is None else self.orders.pending,
+            "job_id": self.dead_job_id,
+            "name": STATIC_FILE,
         }
 
     @property
@@ -200,6 +231,8 @@ class World:
             victim.invite.label,
         }
         found |= victim.shop.members_only.secrets | victim.shop.draft.secrets
+        if self.orders is not None:
+            found |= self.orders.secrets
         if self.state != "live":
             store = victim.store
             found |= {str(store.id), store.name, store.slug, store.description}
@@ -269,6 +302,8 @@ def placeholder_value(name: str, actor: Actor, world: World, mode: Mode) -> Any:
         "new_slug": unique("slug"),
         "invitation_token": invite.token,
         "pin_code": world.victim.shop.pin.pin_code,
+        "store_id": str(world.victim.store.id),
+        "variant_id": str(world.victim.shop.members_only.variant.id),
     }
     if name not in values:
         raise SuiteSetupError(f"unknown example placeholder {{{name}}}")
@@ -301,7 +336,9 @@ def body_for(case: RouteCase, actor: Actor, world: World, mode: Mode) -> Any:
 
 
 def path_for(case: RouteCase, world: World) -> str:
-    values = world.path_values
+    values = dict(world.path_values)
+    if world.orders is not None:
+        values["order_id"] = world.orders.for_path(case.path)
     path = case.path
     for param in case.path_params:
         if param not in values:
@@ -342,6 +379,11 @@ TENANT_QUERIES = {
     "variants": "SELECT * FROM catalog.variants WHERE store_id = :store",
     "variant_prices": "SELECT * FROM catalog.variant_prices WHERE store_id = :store",
     "store_locations": "SELECT * FROM discovery.store_locations WHERE store_id = :store",
+    "orders": "SELECT * FROM ordering.orders WHERE store_id = :store",
+    "order_lines": "SELECT * FROM ordering.order_lines WHERE store_id = :store",
+    "order_events": "SELECT * FROM ordering.order_events WHERE store_id = :store",
+    "payments": "SELECT * FROM payments.payments WHERE store_id = :store",
+    "refunds": "SELECT * FROM payments.refunds WHERE store_id = :store",
     "stock_movements": "SELECT * FROM inventory.movements WHERE store_id = :store",
     "stock_levels": "SELECT * FROM inventory.stock_levels WHERE store_id = :store",
     "users": "SELECT * FROM identity.users WHERE id = ANY(:people)",
@@ -425,6 +467,8 @@ class LeakSuite:
     control_actors: tuple[str, ...] = CONTROL_ACTORS
 
     async def send(self, case: RouteCase, actor: Actor, world: World, mode: Mode) -> Any:
+        if case.name == WEBHOOK_ROUTE:
+            return await self.webhook(mode)
         body = body_for(case, actor, world, mode)
         path = path_for(case, world)
         query = query_for(case, world)
@@ -471,13 +515,84 @@ class LeakSuite:
         if not response.is_success:
             raise SuiteSetupError(f"could not stock the victim: {response.status_code}")
 
+    async def webhook(self, mode: Mode) -> Any:
+        body = b'{"event": "payment.authorized", "payload": {}}'
+        headers = {"Content-Type": "application/json", "x-razorpay-event-id": unique("evt")}
+        if mode is Mode.CONTROL:
+            headers["X-Razorpay-Signature"] = hex_hmac(WEBHOOK_SECRET, body)
+        return await self.api.client.post(f"/v1{WEBHOOK_PATH}", content=body, headers=headers)
+
+    async def checkout(self, world: World, address: str) -> dict[str, Any] | None:
+        body = {
+            "store_id": str(world.victim.store.id),
+            "lines": [
+                {"variant_id": str(world.victim.shop.members_only.variant.id), "quantity": 1}
+            ],
+            "delivery_address": address,
+            "delivery_pin": "560001",
+        }
+        response = await self.api.call(
+            "POST",
+            "/v1/checkout",
+            token=world.victim.member.token,
+            json=body,
+            headers={IDEMPOTENCY_HEADER: secrets.token_hex(8)},
+        )
+        placed: dict[str, Any] = response.json()
+        return placed if response.status_code == 201 else None
+
+    async def place_orders(self, world: World) -> None:
+        address = unique("victim address")
+        placed = [await self.checkout(world, address) for _ in range(3)]
+        orders = [order for order in placed if order is not None]
+        if len(orders) != len(placed):
+            return
+        captures = self.api.app.state.commerce.captures
+        for order in orders[1:]:
+            provider_order_id = order["payment"]["provider_order_id"]
+            pay_id = f"pay_{secrets.token_hex(7)}"
+            await captures.record(provider_order_id, pay_id, order["order"]["total_paise"])
+        shipped = orders[2]["order"]["id"]
+        response = await self.api.call(
+            "POST", f"/v1/seller/orders/{shipped}/ship", token=world.victim.owner.token
+        )
+        if not response.is_success:
+            raise SuiteSetupError(f"could not ship the victim's order: {response.status_code}")
+        world.orders = VictimOrders(
+            orders[0]["order"]["id"],
+            orders[1]["order"]["id"],
+            shipped,
+            address,
+            tuple(str(order["payment"]["id"]) for order in orders),
+        )
+
+    async def bury_a_job(self, world: World) -> None:
+        now = SystemClock().now()
+        async with self.engine.begin() as connection:
+            await connection.execute(text("SELECT set_config('app.role', 'system', true)"))
+            await connection.execute(
+                text(
+                    "INSERT INTO platform.jobs (id, kind, payload, status, attempts, "
+                    "max_attempts, run_after, last_error, created_at, updated_at) VALUES "
+                    "(:id, 'leak.suite', '{}', 'dead', 3, 3, :now, 'planted', :now, :now)"
+                ),
+                {"id": UUID(world.dead_job_id), "now": now},
+            )
+
+    async def prepare(self, case: RouteCase, world: World) -> None:
+        await self.stock(world)
+        if any(marker in case.path for marker in ORDER_ROUTE_MARKERS):
+            await self.place_orders(world)
+        if "{job_id}" in case.path:
+            await self.bury_a_job(world)
+
     async def run(self, cases: Iterable[RouteCase]) -> SuiteResult:
         result = SuiteResult(list(cases), len(self.states))
         for case in result.cases:
             covered = False
             for state, setup in self.states.items():
                 world = await build_world(self.seeder, state, setup)
-                await self.stock(world)
+                await self.prepare(case, world)
                 for name in FOREIGN_ACTORS:
                     result.leaks += await self.probe(case, name, world)
                     result.probes += 1
