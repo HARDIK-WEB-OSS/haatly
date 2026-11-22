@@ -1,4 +1,3 @@
-import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -23,6 +22,7 @@ from haatly.platform.kernel import (
     RateLimiter,
     RateLimitRule,
     TenantContext,
+    hash_token,
 )
 
 JOIN_PER_USER = RateLimitRule("join.user", 20, timedelta(hours=1))
@@ -30,6 +30,10 @@ INVITE_PER_STORE = RateLimitRule("invite.store", 50, timedelta(days=1))
 
 
 class MembershipNotFoundError(LookupError):
+    pass
+
+
+class AlreadyDecidedError(ValueError):
     pass
 
 
@@ -43,10 +47,6 @@ class AlreadyMemberError(Exception):
 
 class JoinRefusedError(Exception):
     pass
-
-
-def hash_token(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def require_user(context: TenantContext) -> UUID:
@@ -132,6 +132,8 @@ class Memberships:
             changed = await uow.memberships.set_status(
                 membership_id, allowed, status, self.clock.now()
             )
+            if changed is None and await uow.memberships.get(membership_id) is not None:
+                raise AlreadyDecidedError
         if changed is None:
             raise MembershipNotFoundError
         return changed

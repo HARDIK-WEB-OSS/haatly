@@ -2,7 +2,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from haatly.catalog.app.catalog import Catalog, CatalogNotFoundError
 from haatly.catalog.domain.model import (
@@ -18,7 +18,7 @@ from haatly.catalog.domain.model import (
     VariantChanges,
     VariantStatus,
 )
-from haatly.platform.public import ApiError, NonBlank, NulStripped, bounded
+from haatly.platform.public import ApiError, NonBlank, NulStripped, bounded, examples
 from haatly.stores.public import ContextDep, SellerContextDep
 
 TitleText = Annotated[str, NulStripped, bounded(150), NonBlank]
@@ -26,10 +26,6 @@ DescriptionText = Annotated[str, NulStripped, bounded(4000), NonBlank]
 LabelText = Annotated[str, NulStripped, bounded(80), NonBlank]
 SearchText = Annotated[str, NulStripped, bounded(100), NonBlank]
 PricePaise = Annotated[int, Field(gt=0, le=MAX_PRICE_PAISE, strict=True)]
-
-
-def examples(*values: dict[str, Any]) -> ConfigDict:
-    return ConfigDict(extra="forbid", json_schema_extra={"examples": list(values)})
 
 
 class NewProduct(BaseModel):

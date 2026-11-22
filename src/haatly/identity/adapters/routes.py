@@ -1,9 +1,9 @@
 from datetime import timedelta
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
+from pydantic import BaseModel, BeforeValidator, StringConstraints
 
 from haatly.identity.app.accounts import (
     Accounts,
@@ -19,7 +19,7 @@ from haatly.identity.domain.model import (
     User,
     WeakPasswordError,
 )
-from haatly.platform.public import ApiError, NonBlank, NulStripped, bounded, strip_nul
+from haatly.platform.public import ApiError, NonBlank, NulStripped, bounded, examples, strip_nul
 
 SESSION_COOKIE = "haatly_session"
 SESSION_MAX_AGE = timedelta(days=14)
@@ -28,10 +28,6 @@ EmailText = Annotated[str, NulStripped, bounded(MAX_EMAIL_LENGTH), NonBlank]
 PasswordText = Annotated[
     str, BeforeValidator(strip_nul), StringConstraints(max_length=MAX_PASSWORD_LENGTH)
 ]
-
-
-def examples(*values: dict[str, Any]) -> ConfigDict:
-    return ConfigDict(extra="forbid", json_schema_extra={"examples": list(values)})
 
 
 class Registration(BaseModel):

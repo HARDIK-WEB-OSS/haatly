@@ -23,6 +23,7 @@ from haatly.platform.domain.pagination import (
 )
 from haatly.platform.domain.rate_limits import RateDecision, RateLimitedError, RateLimitRule
 from haatly.platform.domain.tenancy import PUBLIC, SYSTEM, ActorRole, TenantContext
+from haatly.platform.domain.tokens import hash_token
 
 __all__ = [
     "PUBLIC",
@@ -52,6 +53,7 @@ __all__ = [
     "decode_cursor",
     "encode_cursor",
     "enqueue_job",
+    "hash_token",
     "page_of",
     "record_audit",
     "record_event",

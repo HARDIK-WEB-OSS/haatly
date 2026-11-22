@@ -38,7 +38,8 @@ async def test_a_buyer_requests_to_join_and_the_seller_decides(api: Api, seeder:
     )
     assert approved.json()["status"] == "active"
     twice = await api.call("POST", f"/v1/seller/members/{membership_id}/approve", token=owner.token)
-    assert twice.status_code == 404
+    assert twice.status_code == 409
+    assert twice.json()["error"]["code"] == "already_decided"
     mine = await api.call("GET", "/v1/me/memberships", token=buyer.token)
     assert [(m["store_id"], m["status"]) for m in mine.json()] == [(store_id, "active")]
 

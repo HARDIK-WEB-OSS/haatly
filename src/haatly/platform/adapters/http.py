@@ -1,12 +1,13 @@
 import logging
 import secrets
 from collections.abc import Collection
+from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import AfterValidator, BeforeValidator, StringConstraints
+from pydantic import AfterValidator, BeforeValidator, ConfigDict, StringConstraints
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -51,6 +52,10 @@ def require_content(value: str) -> str:
 
 NulStripped = BeforeValidator(strip_nul)
 NonBlank = AfterValidator(require_content)
+
+
+def examples(*values: dict[str, Any]) -> ConfigDict:
+    return ConfigDict(extra="forbid", json_schema_extra={"examples": list(values)})
 
 
 def bounded(max_length: int) -> StringConstraints:

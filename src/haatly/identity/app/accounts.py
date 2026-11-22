@@ -17,7 +17,6 @@ from haatly.identity.domain.model import (
     SessionPolicy,
     User,
     check_password,
-    hash_token,
     normalize_email,
 )
 from haatly.platform.kernel import (
@@ -28,6 +27,7 @@ from haatly.platform.kernel import (
     RateLimiter,
     RateLimitRule,
     TenantContext,
+    hash_token,
 )
 
 LOGIN_PER_IP = RateLimitRule("login.ip", 50, timedelta(minutes=15))

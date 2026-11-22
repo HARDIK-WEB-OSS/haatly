@@ -119,6 +119,11 @@ class SqlMembershipRepository:
         )
         return await self.first(upgrade.returning(*MEMBERSHIP_COLUMNS))
 
+    async def get(self, membership_id: UUID) -> Membership | None:
+        return await self.first(
+            select(*MEMBERSHIP_COLUMNS).where(memberships.c.id == membership_id)
+        )
+
     async def for_user(self, user_id: UUID) -> Sequence[Membership]:
         return await self.many(memberships.c.user_id == user_id)
 

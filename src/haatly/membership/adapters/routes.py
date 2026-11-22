@@ -3,10 +3,11 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from haatly.identity.public import accounts_of
 from haatly.membership.app.memberships import (
+    AlreadyDecidedError,
     AlreadyMemberError,
     InvalidInvitationError,
     JoinRefusedError,
@@ -20,15 +21,11 @@ from haatly.membership.domain.model import (
     MembershipLevel,
     MembershipStatus,
 )
-from haatly.platform.public import ApiError, NonBlank, NulStripped, bounded
+from haatly.platform.public import ApiError, NonBlank, NulStripped, bounded, examples
 from haatly.stores.public import SellerContextDep, UserContextDep
 
 LabelText = Annotated[str, NulStripped, bounded(100), NonBlank]
 TokenText = Annotated[str, NulStripped, bounded(100), NonBlank]
-
-
-def examples(*values: dict[str, Any]) -> ConfigDict:
-    return ConfigDict(extra="forbid", json_schema_extra={"examples": list(values)})
 
 
 class NewInvitation(BaseModel):
@@ -141,6 +138,8 @@ async def decide(
         return MembershipOut.of(await memberships.decide(context, membership_id, approve))
     except MembershipNotFoundError as error:
         raise NOT_FOUND from error
+    except AlreadyDecidedError as error:
+        raise ApiError(409, "already_decided", "this request was already decided") from error
 
 
 @router.post("/seller/members/{membership_id}/approve")

@@ -14,6 +14,7 @@ from haatly.platform.adapters.http import (
     OriginCheckMiddleware,
     RequestIdMiddleware,
     bounded,
+    examples,
     register_error_handlers,
     strip_nul,
 )
@@ -64,6 +65,7 @@ from haatly.platform.domain.pagination import (
 )
 from haatly.platform.domain.rate_limits import RateDecision, RateLimitedError, RateLimitRule
 from haatly.platform.domain.tenancy import PUBLIC, SYSTEM, ActorRole, TenantContext
+from haatly.platform.domain.tokens import hash_token
 
 __all__ = [
     "DELIVER_EVENT_JOB",
@@ -131,6 +133,8 @@ __all__ = [
     "decode_cursor",
     "encode_cursor",
     "enqueue_job",
+    "examples",
+    "hash_token",
     "idempotent",
     "is_unique_violation",
     "list_dead_jobs",

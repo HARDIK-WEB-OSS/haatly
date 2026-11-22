@@ -34,6 +34,10 @@ class NotAllowedError(PermissionError):
     pass
 
 
+class AdminCannotOpenStoreError(PermissionError):
+    pass
+
+
 @dataclass
 class Stores:
     uow_factory: StoresUnitOfWorkFactory
@@ -41,6 +45,8 @@ class Stores:
     clock: Clock
 
     async def create(self, context: TenantContext, name: str, raw_slug: str) -> Store:
+        if context.role is ActorRole.ADMIN:
+            raise AdminCannotOpenStoreError
         if context.role is not ActorRole.BUYER or context.user_id is None:
             raise NotAllowedError
         store = Store(

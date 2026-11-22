@@ -24,7 +24,8 @@ from haatly.identity.app.accounts import (
 )
 from haatly.identity.app.admins import AdminGrant, AdminGrants, UnknownUserError
 from haatly.identity.app.ports import EmailTakenError, PasswordHasher
-from haatly.identity.domain.model import Principal, Session, SessionPolicy, User, hash_token
+from haatly.identity.domain.model import Principal, Session, SessionPolicy, User
+from haatly.platform.public import hash_token
 
 __all__ = [
     "SESSION_COOKIE",

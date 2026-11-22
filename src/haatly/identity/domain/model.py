@@ -1,4 +1,3 @@
-import hashlib
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -29,10 +28,6 @@ def check_password(password: str) -> str:
     if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
         raise WeakPasswordError
     return password
-
-
-def hash_token(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 @dataclass(frozen=True)

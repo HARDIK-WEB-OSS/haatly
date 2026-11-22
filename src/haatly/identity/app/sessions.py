@@ -1,7 +1,8 @@
 from datetime import datetime
 
 from haatly.identity.app.ports import SessionRepository
-from haatly.identity.domain.model import Principal, SessionPolicy, hash_token
+from haatly.identity.domain.model import Principal, SessionPolicy
+from haatly.platform.kernel import hash_token
 
 
 async def resolve_session(

@@ -20,7 +20,12 @@ from haatly.platform.public import (
 )
 from haatly.stores.app.callers import Callers
 from haatly.stores.app.ports import AlreadyOwnsStoreError, SlugTakenError
-from haatly.stores.app.stores import NotAllowedError, StoreNotFoundError, Stores
+from haatly.stores.app.stores import (
+    AdminCannotOpenStoreError,
+    NotAllowedError,
+    StoreNotFoundError,
+    Stores,
+)
 from haatly.stores.domain.model import (
     InvalidSlugError,
     PriceVisibility,
@@ -145,6 +150,8 @@ async def create_store(
         raise ApiError(422, "validation_error", "slug is not acceptable") from error
     except SlugTakenError as error:
         raise ApiError(409, "slug_taken", "that slug is taken") from error
+    except AdminCannotOpenStoreError as error:
+        raise ApiError(403, "admins_cannot_open_stores", "admins cannot open stores") from error
     except (AlreadyOwnsStoreError, NotAllowedError) as error:
         raise ApiError(409, "already_has_store", "you already have a store") from error
     principal = Principal(store.owner_user_id, is_admin=False)
