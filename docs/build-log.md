@@ -121,3 +121,43 @@ rerun; the login limits use fixed 15-minute windows and a slow run can straddle 
 
 Next: M5 (ADR 0021). Staged in the session scratchpad: money leg builders, the property test
 and migration 0018.
+
+## 2026-11-22: M5 red run
+
+`pytest tests/payments/domain/test_money_properties.py` before any implementation:
+`ModuleNotFoundError: No module named 'haatly.payments.domain.money'`.
+
+## 2026-11-22: M5 built (awaiting the closing check)
+
+- Money legs on TigerBeetle ledger 1 (capture, refund, settlement), partial seller refunds,
+  returns with restock, completion after the 7-day window, settlements job (ADR 0021,
+  migration 0018).
+- The property test found a real defect in ADR 0011's refund fee split: per-refund floors could
+  overdraw `seller_payable` (G = 425, 1906 bps, refunds 372, 46, 5). Fixed with a cumulative
+  split; the case is pinned as an `@example`; ADR 0011 carries the correction.
+- Targeted runs: payments, ordering and inventory suites 281 passed before the fix (1 failure:
+  the property test above), then domain 36 passed and `test_money_flow.py` 8 passed after it.
+  M5 exit evidence: the property test (300 random sequences per run plus the pinned case) and
+  `test_partial_refunds_end_to_end_reverse_in_proportion` (seller refund 30 001 paise, webhook
+  fixture `refund_processed.json`, TigerBeetle balances checked to the paisa, then the rest
+  refunded to exactly 0 on `seller_payable` and 0 net platform revenue).
+- Next: closing `./tasks.ps1 check`, commit, then M6.
+
+## 2026-11-22: M5 closed (6d7f8eb)
+
+Closing check run 7: lint, mypy, migration round trip green; 754 tests, 753 passed in 49 min;
+total coverage 97.89%; strict per-package coverage complete (re-run of the gate on the run's
+coverage.json); pip-audit no known vulnerabilities. The one failure was
+`test_concurrent_claimers_never_share_a_job` (55 of 60 claimed in one parallel round under
+SKIP LOCKED); the test now claims until the queue is empty and still requires 60 distinct
+jobs; rerun 7/7 passed. The claim code is unchanged since M1.
+
+M5 exit, met:
+- Hypothesis property test over random sequences of capture, partial refund, full refund,
+  return and settlement keeps every account consistent and every order state legal (300 cases
+  per run plus the pinned overdraft case that found the ADR 0011 defect).
+- Partial refund end to end with the `refund_processed.json` fixture, checked against real
+  TigerBeetle balances to the paisa.
+- Full check green except the corrected flake above.
+
+Next: M6 (payouts, reconciliation, pruning).

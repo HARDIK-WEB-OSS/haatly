@@ -1,6 +1,6 @@
 # 0011 Money ledger model (TigerBeetle ledger 1, INR in paise)
 
-- Status: Accepted. To be implemented in M5 and M6.
+- Status: Implemented (6d7f8eb) for capture, refund and settlement legs; payouts are Accepted for M6. Corrected on 2026-11-22 (refund fee split).
 - Date: 2026-11-18
 
 ## Decision
@@ -36,6 +36,19 @@
   `SimulatedPayouts`. `SimulatedPayouts` mirrors the bank path so tests exercise the full chain.
 - A payout is made only after the return window has closed, so a refund can never hit a seller
   payable that was already paid out.
+
+## Correction (2026-11-22, M5)
+
+The refund split above, `f_r = floor(r × F / G)` with the remainder on the last refund, is wrong.
+The M5 property test found a sequence that overdraws the seller: G = 425 paise at 1906 bps
+(F = 81), refunds of 372 and 46 leave 4 paise in `seller_payable`, and a third refund of 5
+paise takes 5 from it. Rounding each refund's fee part down rounds the seller's part up.
+
+Decided autonomously: the fee part is cumulative,
+`f_r = floor((R + r) × F / G) − floor(R × F / G)` where R is what was refunded before. The
+seller's part stays at or below what it holds after any sequence, because
+`F − floor(R × F / G) ≤ G − R` whenever `F ≤ G`, and the last refund still reverses exactly,
+because `floor(G × F / G) = F`. ADR 0021 implements this.
 
 ## Consequences
 

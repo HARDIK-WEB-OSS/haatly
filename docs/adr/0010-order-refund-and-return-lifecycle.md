@@ -1,6 +1,6 @@
 # 0010 Order, refund and return lifecycle
 
-- Status: Accepted. To be implemented in M4 and M5.
+- Status: Implemented (8f32497, 6d7f8eb)
 - Date: 2026-11-18
 
 ## Decision

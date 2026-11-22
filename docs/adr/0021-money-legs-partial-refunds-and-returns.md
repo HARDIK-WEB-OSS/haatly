@@ -1,6 +1,6 @@
 # 0021 Money legs, partial refunds and returns
 
-- Status: Accepted
+- Status: Implemented (6d7f8eb)
 - Date: 2026-11-22
 
 ## Context
@@ -23,8 +23,10 @@ and returns, and closes delivered orders after the 7-day window.
   with G the captured amount and F from the fee snapshotted on the order. A late capture is
   posted and then reversed by its refund, so the books show both.
 - **Refund of r paise.** `seller_payable → gateway_receivable` (r − f_r) and
-  `platform_revenue → gateway_receivable` (f_r), `f_r = floor(r × F / G)`. The refund that
-  makes the total equal G takes `F − fee already refunded`, so a full sequence reverses exactly.
+  `platform_revenue → gateway_receivable` (f_r), with the cumulative split
+  `f_r = floor((R + r) × F / G) − floor(R × F / G)`, R being what was refunded before. This
+  corrects ADR 0011, whose per-refund floor could overdraw the seller; the property test found
+  the case, which is pinned as an explicit example.
   The legs are posted when the refund is `processed`, in the same transaction that records it.
 - **Settlement.** `bank → gateway_receivable` (net) and `gateway_fee_expense →
   gateway_receivable` (Razorpay's fee). Recorded by a system job from Razorpay's settlement data;

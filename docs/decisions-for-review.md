@@ -29,3 +29,10 @@ why; where it is recorded.
    stop other projects' containers (the owner needs them running); why: the tmpfs held 1.1 GB in
    RAM and a full check was killed for low memory;
    [ADR 0014](adr/0014-ledger-intents-and-tigerbeetle-adapter.md).
+8. Refund fee split is cumulative (`floor((R + r)·F/G) − floor(R·F/G)`) instead of ADR 0011's
+   per-refund floor with the remainder last; alternative: keep ADR 0011 and let TigerBeetle
+   refuse the overdrawing refund; why: the property test found a sequence where ADR 0011's split
+   takes more from the seller than it holds; [ADR 0011](adr/0011-money-ledger-model.md).
+9. Seller refunds may only be partial once an order has shipped; a full refund after shipping
+   goes through a return; alternative: allow `shipped/delivered → refund_pending`; why: ADR 0010
+   has no such transition; [ADR 0021](adr/0021-money-legs-partial-refunds-and-returns.md).
