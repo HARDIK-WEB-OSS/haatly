@@ -11,7 +11,9 @@ from haatly.ledger.public import ledger_metadata
 from haatly.membership.public import membership_metadata
 from haatly.ordering.public import ordering_metadata
 from haatly.payments.public import payments_metadata
+from haatly.payouts.public import payouts_metadata
 from haatly.platform.public import DbRole, Settings, create_engine, database_url, platform_metadata
+from haatly.reconciliation.public import reconciliation_metadata
 from haatly.stores.public import stores_metadata
 
 MODULE_METADATA: tuple[MetaData, ...] = (
@@ -25,6 +27,8 @@ MODULE_METADATA: tuple[MetaData, ...] = (
     inventory_metadata,
     ordering_metadata,
     payments_metadata,
+    payouts_metadata,
+    reconciliation_metadata,
 )
 MANAGED_SCHEMAS = frozenset(metadata.schema for metadata in MODULE_METADATA)
 VERSION_TABLE_SCHEMA = "public"

@@ -110,7 +110,7 @@ def test_the_api_refuses_to_start_in_production_without_trusted_proxies(
         create_app()
 
 
-PERIODIC_TASKS = 4
+PERIODIC_TASKS = 7
 
 
 async def test_worker_runs_until_stopped(

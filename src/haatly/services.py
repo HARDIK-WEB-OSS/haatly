@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from haatly.identity.public import prune_sessions
 from haatly.inventory.public import (
     STOCK_LEVELS_CONSUMER,
     Holds,
@@ -53,15 +54,31 @@ from haatly.payments.public import (
     razorpay_client,
     refund_consumer,
 )
+from haatly.payouts.public import (
+    Payouts,
+    SimulatedPayouts,
+    SqlPayoutsUnitOfWorkFactory,
+    payout_task,
+)
 from haatly.platform.public import (
+    SYSTEM,
     Clock,
     EventConsumer,
     IdSource,
+    Job,
     JobHandler,
     PeriodicTask,
+    SqlUnitOfWorkFactory,
     Subscriptions,
     SystemClock,
     Uuid7Source,
+    prune_platform,
+)
+from haatly.reconciliation.public import (
+    RECONCILE_JOB,
+    Reconciliation,
+    SqlReconciliationUnitOfWorkFactory,
+    reconcile_task,
 )
 
 
@@ -81,13 +98,18 @@ class Commerce:
     seller_refunds: SellerRefunds
     returns: Returns
     settlements: Settlements
+    payouts: Payouts
+    reconciliation: Reconciliation
+    prune: JobHandler
 
     def handlers(self) -> dict[str, JobHandler]:
         ordering = dict(self.order_jobs.handlers())
         payments = payment_job_handlers(
             self.checkout, self.poller, self.refunds, self.webhook_worker
         )
-        return ordering | payments | dict(self.settlements.handlers())
+        extra = {RECONCILE_JOB: self.reconciliation.run, PRUNE_JOB: self.prune}
+        settlements = dict(self.settlements.handlers())
+        return ordering | payments | settlements | self.payouts.handlers() | extra
 
 
 @asynccontextmanager
@@ -139,7 +161,27 @@ def build_commerce(
         seller_refunds=SellerRefunds(payments_uow, ordering, ids, clock),
         returns=Returns(payments_uow, ordering, holds, applier, ids, clock),
         settlements=Settlements(payments_uow, applier, ids, clock, backstop),
+        payouts=Payouts(
+            SqlPayoutsUnitOfWorkFactory(engine), SimulatedPayouts(), applier, ids, clock, backstop
+        ),
+        reconciliation=Reconciliation(
+            SqlReconciliationUnitOfWorkFactory(engine), provider, gateway, refunds, clock
+        ),
+        prune=prune_handler(engine, clock),
     )
+
+
+PRUNE_JOB = "platform.prune"
+
+
+def prune_handler(engine: AsyncEngine, clock: Clock) -> JobHandler:
+    async def prune(_: Job) -> None:
+        async with SqlUnitOfWorkFactory(engine)(SYSTEM) as uow:
+            now = clock.now()
+            await prune_platform(uow.connection, now)
+            await prune_sessions(uow.connection, now)
+
+    return prune
 
 
 def commerce_consumers(ids: IdSource, clock: Clock) -> dict[str, EventConsumer]:
@@ -164,4 +206,7 @@ def commerce_tasks(payments: PaymentSettings) -> tuple[PeriodicTask, ...]:
         expire_task(timedelta(seconds=payments.orders_expire_every_seconds)),
         complete_task(timedelta(hours=1)),
         poll_task(timedelta(seconds=payments.payments_poll_every_seconds)),
+        payout_task(timedelta(days=7)),
+        reconcile_task(timedelta(days=1)),
+        PeriodicTask(name=PRUNE_JOB, every=timedelta(days=1), kind=PRUNE_JOB),
     )

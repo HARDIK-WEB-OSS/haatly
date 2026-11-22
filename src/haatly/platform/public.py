@@ -24,6 +24,7 @@ from haatly.platform.adapters.http import (
 )
 from haatly.platform.adapters.idempotent_http import IDEMPOTENCY_HEADER, Outcome, idempotent
 from haatly.platform.adapters.postgres_signals import PgLeaderLock, PgWakeup
+from haatly.platform.adapters.retention import prune_platform
 from haatly.platform.adapters.routes import router
 from haatly.platform.adapters.runtime import SystemClock, Uuid7Source, unit_random
 from haatly.platform.adapters.settings import (
@@ -150,6 +151,7 @@ __all__ = [
     "page_of",
     "plain_dsn",
     "platform_metadata",
+    "prune_platform",
     "record_audit",
     "record_event",
     "register_error_handlers",

@@ -140,6 +140,28 @@ class SqlPaymentRepository:
             updated_at=now,
         )
 
+    async def by_provider_payment(self, provider_payment_id: str) -> Payment | None:
+        return await self.one(payments.c.provider_payment_id == provider_payment_id)
+
+    async def captured_for_store(self, store_id: UUID) -> Sequence[Payment]:
+        rows = await self.connection.execute(
+            select(payments).where(
+                payments.c.store_id == store_id,
+                payments.c.status == PaymentStatus.CAPTURED.value,
+            )
+        )
+        return [payment_from_row(row) for row in rows]
+
+    async def stores_with_captures(self, limit: int) -> Sequence[UUID]:
+        rows = await self.connection.execute(
+            select(payments.c.store_id)
+            .where(payments.c.status == PaymentStatus.CAPTURED.value)
+            .group_by(payments.c.store_id)
+            .order_by(payments.c.store_id)
+            .limit(limit)
+        )
+        return [row.store_id for row in rows]
+
     async def awaiting(
         self, created_after: datetime, created_before: datetime, limit: int
     ) -> Sequence[Payment]:
@@ -206,6 +228,15 @@ class SqlRefundRepository:
             )
         ).first()
         return None if row is None else refund_from_row(row)
+
+    async def submitted_before(self, cutoff: datetime, limit: int) -> Sequence[Refund]:
+        rows = await self.connection.execute(
+            select(refunds)
+            .where(refunds.c.status == RefundStatus.SUBMITTED.value, refunds.c.updated_at <= cutoff)
+            .order_by(refunds.c.updated_at)
+            .limit(limit)
+        )
+        return [refund_from_row(row) for row in rows]
 
     async def record_fee(self, refund_id: UUID, fee_paise: int, now: datetime) -> None:
         await self.connection.execute(

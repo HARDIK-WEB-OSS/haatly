@@ -222,11 +222,35 @@ protected_modules = ["haatly.payments.domain", "haatly.payments.app", "haatly.pa
 allowed_importers = ["haatly.payments"]
 
 [[tool.importlinter.contracts]]
+name = "payouts layers"
+type = "layers"
+layers = ["haatly.payouts.public", "haatly.payouts.adapters", "haatly.payouts.app", "haatly.payouts.domain"]
+
+[[tool.importlinter.contracts]]
+name = "payouts internals are reachable only through payouts.public"
+type = "protected"
+protected_modules = ["haatly.payouts.domain", "haatly.payouts.app", "haatly.payouts.adapters"]
+allowed_importers = ["haatly.payouts"]
+
+[[tool.importlinter.contracts]]
+name = "reconciliation layers"
+type = "layers"
+layers = ["haatly.reconciliation.public", "haatly.reconciliation.adapters", "haatly.reconciliation.app", "haatly.reconciliation.domain"]
+
+[[tool.importlinter.contracts]]
+name = "reconciliation internals are reachable only through reconciliation.public"
+type = "protected"
+protected_modules = ["haatly.reconciliation.domain", "haatly.reconciliation.app", "haatly.reconciliation.adapters"]
+allowed_importers = ["haatly.reconciliation"]
+
+[[tool.importlinter.contracts]]
 name = "module dependency order"
 type = "layers"
 layers = [
     "haatly.main | haatly.worker",
     "haatly.services",
+    "haatly.reconciliation",
+    "haatly.payouts",
     "haatly.payments",
     "haatly.ordering",
     "haatly.discovery | haatly.inventory",
@@ -252,6 +276,8 @@ forbidden_modules = [
     "haatly.inventory.public",
     "haatly.ordering.public",
     "haatly.payments.public",
+    "haatly.payouts.public",
+    "haatly.reconciliation.public",
 ]
 
 [[tool.importlinter.contracts]]
@@ -282,6 +308,12 @@ forbidden_modules = ["sqlalchemy", "asyncpg", "httpx", "tigerbeetle"]
 name = "ordering kernel does no I/O"
 type = "forbidden"
 source_modules = ["haatly.ordering.kernel"]
+forbidden_modules = ["sqlalchemy", "asyncpg", "httpx", "tigerbeetle"]
+
+[[tool.importlinter.contracts]]
+name = "payments kernel does no I/O"
+type = "forbidden"
+source_modules = ["haatly.payments.kernel"]
 forbidden_modules = ["sqlalchemy", "asyncpg", "httpx", "tigerbeetle"]
 
 [[tool.importlinter.contracts]]

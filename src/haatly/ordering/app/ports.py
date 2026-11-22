@@ -108,6 +108,10 @@ class OrderRepository(Protocol):
 
     async def delivered_before(self, cutoff: datetime, limit: int) -> Sequence[Overdue]: ...
 
+    async def completed_for_store(self, store_id: UUID, limit: int) -> Sequence[Order]: ...
+
+    async def stores_with_completed(self, limit: int) -> Sequence[UUID]: ...
+
 
 class OrderRecords(Protocol):
     @property

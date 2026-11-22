@@ -1,6 +1,7 @@
 import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from haatly.payments.app.ports import (
     ProviderOrder,
@@ -62,6 +63,10 @@ class FakeRazorpay:
     async def payment_refunds(self, provider_payment_id: str) -> Sequence[ProviderRefund]:
         self.check("payment_refunds")
         return [r for r in self.refunds.values() if r.payment_id == provider_payment_id]
+
+    async def payments_between(self, start: datetime, end: datetime) -> Sequence[ProviderPayment]:
+        self.check("payments_between")
+        return list(self.payments.values())
 
     def pay(self, provider_order_id: str, amount_paise: int | None = None) -> ProviderPayment:
         order = self.orders[provider_order_id]

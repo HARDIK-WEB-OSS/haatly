@@ -1,5 +1,6 @@
 from haatly.identity.adapters.make_admin import main as make_admin_main
 from haatly.identity.adapters.make_admin import make_admin
+from haatly.identity.adapters.retention import prune_sessions
 from haatly.identity.adapters.routes import (
     SESSION_COOKIE,
     PrincipalDep,
@@ -55,6 +56,7 @@ __all__ = [
     "make_admin_main",
     "optional_principal",
     "presented_token",
+    "prune_sessions",
     "require_principal",
     "set_session_cookie",
 ]

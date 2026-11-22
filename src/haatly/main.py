@@ -49,6 +49,7 @@ from haatly.platform.public import (
     register_error_handlers,
 )
 from haatly.platform.public import router as platform_router
+from haatly.reconciliation.public import SqlReconciliationUnitOfWorkFactory, reconciliation_router
 from haatly.services import Commerce, build_commerce, payment_provider
 from haatly.stores.public import (
     Callers,
@@ -89,6 +90,7 @@ def attach_commerce(app: FastAPI, commerce: Commerce) -> None:
     app.state.seller_refunds = commerce.seller_refunds
     app.state.returns = commerce.returns
     app.state.payments_uow = SqlPaymentsUnitOfWorkFactory(app.state.engine)
+    app.state.reconciliation_uow = SqlReconciliationUnitOfWorkFactory(app.state.engine)
 
 
 @asynccontextmanager
@@ -165,6 +167,7 @@ def create_app(
         payments_router,
         admin_operations_router,
         aftercare_router,
+        reconciliation_router,
     )
     for router in versioned:
         app.include_router(router, prefix=API_PREFIX)

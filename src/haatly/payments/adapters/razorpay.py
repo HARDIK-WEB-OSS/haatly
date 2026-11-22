@@ -1,5 +1,6 @@
 import re
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -15,6 +16,7 @@ from haatly.payments.app.ports import (
 CURRENCY = "INR"
 REFUND_IDEMPOTENCY_HEADER = "X-Refund-Idempotency"
 SERVER_ERROR = 500
+PAGE = 100
 PROVIDER_ID = re.compile(r"[A-Za-z0-9_]{1,64}")
 
 
@@ -119,11 +121,32 @@ class RazorpayHttp:
             )
         )
 
+    async def payments_between(self, start: datetime, end: datetime) -> Sequence[ProviderPayment]:
+        return await payments_in(self, start, end)
+
     async def payment_refunds(self, provider_payment_id: str) -> Sequence[ProviderRefund]:
         found = await self.send(
             "GET", f"/v1/payments/{path_id(provider_payment_id)}/refunds", params={"count": "100"}
         )
         return [refund_of(item) for item in found.get("items", [])]
+
+
+async def payments_in(
+    adapter: "RazorpayHttp", start: datetime, end: datetime
+) -> list[ProviderPayment]:
+    found: list[ProviderPayment] = []
+    while True:
+        params = {
+            "from": str(int(start.timestamp())),
+            "to": str(int(end.timestamp())),
+            "count": str(PAGE),
+            "skip": str(len(found)),
+        }
+        page = await adapter.send("GET", "/v1/payments", params=params)
+        items = [payment_of(item) for item in page.get("items", [])]
+        found += items
+        if len(items) < PAGE:
+            return found
 
 
 def razorpay_client(

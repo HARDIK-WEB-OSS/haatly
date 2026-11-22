@@ -10,6 +10,7 @@ STRICT_PACKAGES = (
     "haatly/payments",
     "haatly/ledger",
     "haatly/payouts",
+    "haatly/reconciliation",
 )
 DEFAULT_REPORT = Path("coverage.json")
 

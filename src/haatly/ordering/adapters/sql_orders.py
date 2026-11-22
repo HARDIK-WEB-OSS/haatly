@@ -241,3 +241,27 @@ class SqlOrderRepository:
     async def delivered_before(self, cutoff: datetime, limit: int) -> list[Overdue]:
         due = and_(orders.c.status == OrderStatus.DELIVERED.value, orders.c.delivered_at <= cutoff)
         return await self.placers(due, orders.c.delivered_at, limit)
+
+    async def completed_for_store(self, store_id: UUID, limit: int) -> list[Order]:
+        rows = (
+            await self.connection.execute(
+                select(orders)
+                .where(
+                    orders.c.store_id == store_id,
+                    orders.c.status == OrderStatus.COMPLETED.value,
+                )
+                .order_by(orders.c.placed_at, orders.c.id)
+                .limit(limit)
+            )
+        ).all()
+        return await self.hydrate(rows)
+
+    async def stores_with_completed(self, limit: int) -> list[UUID]:
+        rows = await self.connection.execute(
+            select(orders.c.store_id)
+            .where(orders.c.status == OrderStatus.COMPLETED.value)
+            .group_by(orders.c.store_id)
+            .order_by(orders.c.store_id)
+            .limit(limit)
+        )
+        return [row.store_id for row in rows]
