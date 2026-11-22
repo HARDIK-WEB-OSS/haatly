@@ -5,6 +5,8 @@ from haatly.payments.adapters.sql_payments import (
     SqlInboxRepository,
     SqlPaymentRepository,
     SqlRefundRepository,
+    SqlReturnRepository,
+    SqlSettlementRepository,
 )
 from haatly.platform.public import TenantContext
 
@@ -14,6 +16,8 @@ class SqlPaymentRecords:
         self.payments = SqlPaymentRepository(connection)
         self.refunds = SqlRefundRepository(connection)
         self.inbox = SqlInboxRepository(connection)
+        self.returns = SqlReturnRepository(connection)
+        self.settlements = SqlSettlementRepository(connection)
 
 
 class SqlPaymentsUnitOfWork(SqlOrderingUnitOfWork):
@@ -28,6 +32,14 @@ class SqlPaymentsUnitOfWork(SqlOrderingUnitOfWork):
     @property
     def inbox(self) -> SqlInboxRepository:
         return SqlInboxRepository(self.connection)
+
+    @property
+    def returns(self) -> SqlReturnRepository:
+        return SqlReturnRepository(self.connection)
+
+    @property
+    def settlements(self) -> SqlSettlementRepository:
+        return SqlSettlementRepository(self.connection)
 
 
 class SqlPaymentsUnitOfWorkFactory:

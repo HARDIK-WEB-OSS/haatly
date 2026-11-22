@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol, Self
 from uuid import UUID
 
@@ -88,6 +89,7 @@ class Payment:
     provider_payment_id: str | None = None
     captured_paise: int | None = None
     failure_reason: str | None = None
+    fee_paise: int | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,9 @@ class Refund:
     reason: str
     status: RefundStatus
     provider_refund_id: str | None = None
+    request_key: str = "full"
+    return_id: UUID | None = None
+    fee_paise: int | None = None
 
 
 @dataclass(frozen=True)
@@ -119,6 +124,42 @@ class DeadLetter:
     received_at: datetime
 
 
+class ReturnStatus(StrEnum):
+    REQUESTED = "requested"
+    APPROVED = "approved"
+    RECEIVED = "received"
+    REFUNDED = "refunded"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True)
+class ReturnRequest:
+    id: UUID
+    order_id: UUID
+    store_id: UUID
+    placer: Placer
+    status: ReturnStatus
+    reason: str
+
+
+class ReturnRepository(Protocol):
+    async def add(self, request: ReturnRequest, now: datetime) -> None: ...
+
+    async def get(self, return_id: UUID) -> ReturnRequest | None: ...
+
+    async def for_order(self, order_id: UUID) -> ReturnRequest | None: ...
+
+    async def move(
+        self, return_id: UUID, current: ReturnStatus, target: ReturnStatus, now: datetime
+    ) -> bool: ...
+
+
+class SettlementRepository(Protocol):
+    async def add(
+        self, settlement_id: UUID, provider_id: str, net: int, fee: int, now: datetime
+    ) -> UUID: ...
+
+
 class PaymentRepository(Protocol):
     async def add(self, payment: Payment, now: datetime) -> None: ...
 
@@ -131,7 +172,12 @@ class PaymentRepository(Protocol):
     async def opened(self, payment_id: UUID, provider_order_id: str, now: datetime) -> bool: ...
 
     async def captured(
-        self, payment_id: UUID, provider_payment_id: str, amount_paise: int, now: datetime
+        self,
+        payment_id: UUID,
+        provider_payment_id: str,
+        amount_paise: int,
+        fee_paise: int,
+        now: datetime,
     ) -> bool: ...
 
     async def failed(self, payment_id: UUID, reason: str, now: datetime) -> bool: ...
@@ -149,6 +195,10 @@ class RefundRepository(Protocol):
     async def for_payment(self, payment_id: UUID) -> Sequence[Refund]: ...
 
     async def by_provider_id(self, provider_refund_id: str) -> Refund | None: ...
+
+    async def for_key(self, payment_id: UUID, request_key: str) -> Refund | None: ...
+
+    async def record_fee(self, refund_id: UUID, fee_paise: int, now: datetime) -> None: ...
 
     async def submitted(self, refund_id: UUID, provider_refund_id: str, now: datetime) -> bool: ...
 
@@ -178,6 +228,12 @@ class PaymentRecords(Protocol):
 
     @property
     def inbox(self) -> InboxRepository: ...
+
+    @property
+    def returns(self) -> ReturnRepository: ...
+
+    @property
+    def settlements(self) -> SettlementRepository: ...
 
 
 class PaymentsUnitOfWork(OrderingUnitOfWork, PaymentRecords, Protocol):

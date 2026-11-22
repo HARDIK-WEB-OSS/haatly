@@ -39,6 +39,7 @@ payments = Table(
     Column("provider_order_id", Text, nullable=True),
     Column("provider_payment_id", Text, nullable=True),
     Column("captured_paise", BigInteger, nullable=True),
+    Column("fee_paise", BigInteger, nullable=True),
     Column("failure_reason", Text, nullable=True),
     stamp("created_at"),
     stamp("updated_at"),
@@ -55,6 +56,42 @@ payments = Table(
     Index("ix_payments_status_created_at", "status", "created_at"),
 )
 
+returns = Table(
+    "returns",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("order_id", UUID(as_uuid=True), nullable=False),
+    Column("store_id", UUID(as_uuid=True), nullable=False),
+    Column("buyer_user_id", UUID(as_uuid=True), nullable=False),
+    Column("placed_by_role", Text, nullable=False),
+    Column("placed_by_store_id", UUID(as_uuid=True), nullable=True),
+    Column("status", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    stamp("created_at"),
+    stamp("updated_at"),
+    CheckConstraint(
+        "status IN ('requested', 'approved', 'received', 'refunded', 'rejected')",
+        name="status_known",
+    ),
+    CheckConstraint("char_length(reason) BETWEEN 1 AND 500", name="reason_length"),
+    ForeignKeyConstraint(["store_id", "order_id"], [orders.c.store_id, orders.c.id]),
+    UniqueConstraint("order_id"),
+)
+
+settlements = Table(
+    "settlements",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("provider_settlement_id", Text, nullable=False),
+    Column("net_paise", BigInteger, nullable=False),
+    Column("fee_paise", BigInteger, nullable=False),
+    stamp("created_at"),
+    CheckConstraint(
+        "net_paise >= 0 AND fee_paise >= 0 AND net_paise + fee_paise > 0", name="amounts_valid"
+    ),
+    UniqueConstraint("provider_settlement_id"),
+)
+
 refunds = Table(
     "refunds",
     metadata,
@@ -67,6 +104,9 @@ refunds = Table(
     Column("status", Text, nullable=False),
     Column("provider_refund_id", Text, nullable=True),
     Column("failure_reason", Text, nullable=True),
+    Column("request_key", Text, nullable=False),
+    Column("return_id", UUID(as_uuid=True), nullable=True),
+    Column("fee_paise", BigInteger, nullable=True),
     stamp("created_at"),
     stamp("updated_at"),
     CheckConstraint(
@@ -75,6 +115,8 @@ refunds = Table(
     CheckConstraint("amount_paise > 0", name="amount_positive"),
     ForeignKeyConstraint(["payment_id"], [payments.c.id]),
     UniqueConstraint("provider_refund_id"),
+    UniqueConstraint("payment_id", "request_key"),
+    ForeignKeyConstraint(["return_id"], ["payments.returns.id"]),
     Index("ix_refunds_payment_id", "payment_id"),
 )
 

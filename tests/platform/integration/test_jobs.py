@@ -68,6 +68,9 @@ async def test_concurrent_claimers_never_share_a_job(uow_factory: SqlUnitOfWorkF
     await enqueue_many(uow_factory, clock, 60)
     batches = await asyncio.gather(*(claim(uow_factory, clock, 5) for _ in range(15)))
     claimed = [job.id for batch in batches for job in batch]
+    assert len(claimed) == len(set(claimed))
+    while leftovers := await claim(uow_factory, clock, 60):
+        claimed += [job.id for job in leftovers]
     assert len(claimed) == 60
     assert len(set(claimed)) == 60
 

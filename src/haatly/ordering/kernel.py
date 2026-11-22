@@ -4,6 +4,7 @@ from haatly.ordering.app.orders import (
     OrderChangedConcurrentlyError,
     Ordering,
     PlacedOrder,
+    placer_of,
 )
 from haatly.ordering.app.ports import (
     NotAllowedToBuyError,
@@ -14,6 +15,7 @@ from haatly.ordering.app.ports import (
     Placer,
 )
 from haatly.ordering.domain.model import (
+    RETURN_WINDOW,
     CaptureOutcome,
     CheckoutLine,
     Delivery,
@@ -22,6 +24,7 @@ from haatly.ordering.domain.model import (
 
 __all__ = [
     "ORDER_CHANGED",
+    "RETURN_WINDOW",
     "CaptureOutcome",
     "CheckoutLine",
     "Delivery",
@@ -37,5 +40,6 @@ __all__ = [
     "Placer",
     "apply_all",
     "placer_from",
+    "placer_of",
     "placer_payload",
 ]

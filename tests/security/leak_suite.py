@@ -60,10 +60,10 @@ PRICE_SCAN_STATES = {
 VICTIM_PIN = ("560001", 12.9716, 77.5946)
 OTHER_PIN = ("560002", 12.9750, 77.6000)
 PLACEHOLDER = re.compile(r"^\{(\w+)\}$")
-STOCKED_UNITS = 5
+STOCKED_UNITS = 10
 WEBHOOK_SECRET = "whsec_test_0123456789"
 WEBHOOK_ROUTE = f"POST /v1{WEBHOOK_PATH}"
-ORDER_ROUTE_MARKERS = ("{order_id}", "/orders", "/checkout")
+ORDER_ROUTE_MARKERS = ("{order_id}", "/orders", "/checkout", "{return_id}")
 STATIC_FILE = "checkout.js"
 
 
@@ -150,19 +150,28 @@ class VictimOrders:
     pending: str
     paid: str
     shipped: str
+    delivered: str
+    requested_return: str
+    approved_return: str
     address: str
     payment_ids: tuple[str, ...]
 
     def for_path(self, path: str) -> str:
-        if path.endswith("/ship"):
-            return self.paid
-        if path.endswith("/deliver"):
-            return self.shipped
-        return self.pending
+        endings = {
+            "/ship": self.paid,
+            "/refunds": self.paid,
+            "/deliver": self.shipped,
+            "/returns": self.delivered,
+        }
+        return next((value for end, value in endings.items() if path.endswith(end)), self.pending)
+
+    def return_for(self, path: str) -> str:
+        return self.approved_return if path.endswith("/receive") else self.requested_return
 
     @property
     def secrets(self) -> set[str]:
-        return {self.pending, self.paid, self.shipped, self.address, *self.payment_ids}
+        ids = {self.pending, self.paid, self.shipped, self.delivered}
+        return ids | {self.requested_return, self.approved_return, self.address, *self.payment_ids}
 
 
 @dataclass
@@ -198,6 +207,7 @@ class World:
             "variant_id": str(shop.members_only.variant.id),
             "pin_code": shop.pin.pin_code,
             "order_id": str(uuid4()) if self.orders is None else self.orders.pending,
+            "return_id": str(uuid4()),
             "job_id": self.dead_job_id,
             "name": STATIC_FILE,
         }
@@ -339,6 +349,7 @@ def path_for(case: RouteCase, world: World) -> str:
     values = dict(world.path_values)
     if world.orders is not None:
         values["order_id"] = world.orders.for_path(case.path)
+        values["return_id"] = world.orders.return_for(case.path)
     path = case.path
     for param in case.path_params:
         if param not in values:
@@ -384,6 +395,7 @@ TENANT_QUERIES = {
     "order_events": "SELECT * FROM ordering.order_events WHERE store_id = :store",
     "payments": "SELECT * FROM payments.payments WHERE store_id = :store",
     "refunds": "SELECT * FROM payments.refunds WHERE store_id = :store",
+    "returns": "SELECT * FROM payments.returns WHERE store_id = :store",
     "stock_movements": "SELECT * FROM inventory.movements WHERE store_id = :store",
     "stock_levels": "SELECT * FROM inventory.stock_levels WHERE store_id = :store",
     "users": "SELECT * FROM identity.users WHERE id = ANY(:people)",
@@ -541,27 +553,55 @@ class LeakSuite:
         placed: dict[str, Any] = response.json()
         return placed if response.status_code == 201 else None
 
+    async def capture(self, order: dict[str, Any]) -> None:
+        captures = self.api.app.state.commerce.captures
+        provider_order_id = order["payment"]["provider_order_id"]
+        pay_id = f"pay_{secrets.token_hex(7)}"
+        await captures.record(provider_order_id, pay_id, order["order"]["total_paise"])
+
+    async def as_owner(self, world: World, path: str) -> dict[str, Any]:
+        response = await self.api.call("POST", path, token=world.victim.owner.token)
+        if not response.is_success:
+            raise SuiteSetupError(f"victim setup failed at {path}: {response.status_code}")
+        body: dict[str, Any] = response.json()
+        return body
+
+    async def returned(self, world: World, order_id: str) -> str:
+        response = await self.api.call(
+            "POST",
+            f"/v1/orders/{order_id}/returns",
+            token=world.victim.member.token,
+            json={"reason": unique("reason")},
+        )
+        if response.status_code != 201:
+            raise SuiteSetupError(f"could not ask for a return: {response.status_code}")
+        return str(response.json()["id"])
+
     async def place_orders(self, world: World) -> None:
         address = unique("victim address")
-        placed = [await self.checkout(world, address) for _ in range(3)]
-        orders = [order for order in placed if order is not None]
-        if len(orders) != len(placed):
-            return
-        captures = self.api.app.state.commerce.captures
-        for order in orders[1:]:
-            provider_order_id = order["payment"]["provider_order_id"]
-            pay_id = f"pay_{secrets.token_hex(7)}"
-            await captures.record(provider_order_id, pay_id, order["order"]["total_paise"])
-        shipped = orders[2]["order"]["id"]
-        response = await self.api.call(
-            "POST", f"/v1/seller/orders/{shipped}/ship", token=world.victim.owner.token
-        )
-        if not response.is_success:
-            raise SuiteSetupError(f"could not ship the victim's order: {response.status_code}")
+        orders = []
+        for position in range(6):
+            order = await self.checkout(world, address)
+            if order is None:
+                return
+            if position > 0:
+                await self.capture(order)
+            orders.append(order)
+        ids = [str(order["order"]["id"]) for order in orders]
+        for order_id in ids[2:]:
+            await self.as_owner(world, f"/v1/seller/orders/{order_id}/ship")
+        for order_id in ids[3:]:
+            await self.as_owner(world, f"/v1/seller/orders/{order_id}/deliver")
+        requested = await self.returned(world, ids[4])
+        approved = await self.returned(world, ids[5])
+        await self.as_owner(world, f"/v1/seller/returns/{approved}/approve")
         world.orders = VictimOrders(
-            orders[0]["order"]["id"],
-            orders[1]["order"]["id"],
-            shipped,
+            ids[0],
+            ids[1],
+            ids[2],
+            ids[3],
+            requested,
+            approved,
             address,
             tuple(str(order["payment"]["id"]) for order in orders),
         )

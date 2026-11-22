@@ -31,7 +31,7 @@ variants = catalog_metadata.tables["catalog.variants"]
 movements = inventory_metadata.tables["inventory.movements"]
 STATUSES = (
     "('pending_payment', 'paid', 'expired', 'cancelled', 'refund_pending', 'refunded', "
-    "'shipped', 'delivered')"
+    "'shipped', 'delivered', 'return_requested', 'completed')"
 )
 
 
@@ -55,6 +55,7 @@ orders = Table(
     Column("hold_id", UUID(as_uuid=True), nullable=False),
     Column("capture_id", UUID(as_uuid=True), nullable=True),
     Column("cancel_reason", Text, nullable=True),
+    stamp("delivered_at", nullable=True),
     stamp("expires_at"),
     stamp("placed_at"),
     stamp("updated_at"),
@@ -74,6 +75,7 @@ orders = Table(
     Index("ix_orders_buyer_page", "buyer_user_id", "placed_at", "id"),
     Index("ix_orders_store_page", "store_id", "placed_at", "id"),
     Index("ix_orders_status_expires_at", "status", "expires_at"),
+    Index("ix_orders_status_delivered_at", "status", "delivered_at"),
 )
 
 order_lines = Table(

@@ -26,6 +26,7 @@ from haatly.ordering.public import (
     Ordering,
     OrderJobs,
     SqlOrderingUnitOfWorkFactory,
+    complete_task,
     expire_task,
     order_settlement_consumer,
 )
@@ -41,6 +42,9 @@ from haatly.payments.public import (
     ProviderKind,
     RazorpayHttp,
     Refunds,
+    Returns,
+    SellerRefunds,
+    Settlements,
     SqlPaymentsUnitOfWorkFactory,
     WebhookInbox,
     WebhookWorker,
@@ -74,13 +78,16 @@ class Commerce:
     poller: Poller
     webhook_inbox: WebhookInbox
     webhook_worker: WebhookWorker
+    seller_refunds: SellerRefunds
+    returns: Returns
+    settlements: Settlements
 
     def handlers(self) -> dict[str, JobHandler]:
         ordering = dict(self.order_jobs.handlers())
         payments = payment_job_handlers(
             self.checkout, self.poller, self.refunds, self.webhook_worker
         )
-        return ordering | payments
+        return ordering | payments | dict(self.settlements.handlers())
 
 
 @asynccontextmanager
@@ -112,9 +119,10 @@ def build_commerce(
     applier = IntentApplier(SqlLedgerUnitOfWorkFactory(engine), gateway, ids, clock)
     orders_uow = SqlOrderingUnitOfWorkFactory(engine)
     payments_uow = SqlPaymentsUnitOfWorkFactory(engine)
-    ordering = Ordering(ids, clock, Holds(ids, clock, backstop), payments.order_hold_seconds)
-    captures = Captures(payments_uow, ordering, applier, clock)
-    refunds = Refunds(payments_uow, ordering, provider, ids, clock)
+    holds = Holds(ids, clock, backstop)
+    ordering = Ordering(ids, clock, holds, payments.order_hold_seconds)
+    captures = Captures(payments_uow, ordering, applier, clock, ids, backstop)
+    refunds = Refunds(payments_uow, ordering, provider, ids, clock, applier, backstop)
     secret = payments.razorpay_webhook_secret.get_secret_value()
     return Commerce(
         stock=Stock(SqlInventoryUnitOfWorkFactory(engine), applier, ids, clock, backstop),
@@ -128,6 +136,9 @@ def build_commerce(
         poller=Poller(payments_uow, provider, captures, clock),
         webhook_inbox=WebhookInbox(payments_uow, ids, clock, secret),
         webhook_worker=WebhookWorker(payments_uow, captures, refunds, clock),
+        seller_refunds=SellerRefunds(payments_uow, ordering, ids, clock),
+        returns=Returns(payments_uow, ordering, holds, applier, ids, clock),
+        settlements=Settlements(payments_uow, applier, ids, clock, backstop),
     )
 
 
@@ -151,5 +162,6 @@ def commerce_subscriptions() -> Subscriptions:
 def commerce_tasks(payments: PaymentSettings) -> tuple[PeriodicTask, ...]:
     return (
         expire_task(timedelta(seconds=payments.orders_expire_every_seconds)),
+        complete_task(timedelta(hours=1)),
         poll_task(timedelta(seconds=payments.payments_poll_every_seconds)),
     )

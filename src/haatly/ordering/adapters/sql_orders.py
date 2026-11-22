@@ -54,6 +54,7 @@ def order_from_row(row: Any, lines: tuple[PricedLine, ...]) -> Order:
         lines=lines,
         capture_id=row.capture_id,
         cancel_reason=row.cancel_reason,
+        delivered_at=row.delivered_at,
     )
 
 
@@ -171,6 +172,8 @@ class SqlOrderRepository:
         values: dict[str, object] = {"status": change.target.value, "updated_at": now}
         if change.capture_id is not None:
             values["capture_id"] = change.capture_id
+        if change.target is OrderStatus.DELIVERED:
+            values["delivered_at"] = now
         if change.target in (OrderStatus.CANCELLED, OrderStatus.EXPIRED):
             values["cancel_reason"] = change.reason
         moved = await self.connection.execute(
@@ -215,7 +218,9 @@ class SqlOrderRepository:
     async def page_for_store(self, store_id: UUID, limit: int, after: Cursor | None) -> list[Order]:
         return await self.page(orders.c.store_id == store_id, limit, after)
 
-    async def overdue(self, now: datetime, limit: int) -> list[Overdue]:
+    async def placers(
+        self, condition: ColumnElement[bool], order: Any, limit: int
+    ) -> list[Overdue]:
         rows = await self.connection.execute(
             select(
                 orders.c.id,
@@ -223,8 +228,16 @@ class SqlOrderRepository:
                 orders.c.buyer_user_id,
                 orders.c.placed_by_store_id,
             )
-            .where(orders.c.status == LIVE, orders.c.expires_at <= now)
-            .order_by(orders.c.expires_at)
+            .where(condition)
+            .order_by(order)
             .limit(limit)
         )
         return [Overdue(row.id, placer_from_row(row)) for row in rows]
+
+    async def overdue(self, now: datetime, limit: int) -> list[Overdue]:
+        due = and_(orders.c.status == LIVE, orders.c.expires_at <= now)
+        return await self.placers(due, orders.c.expires_at, limit)
+
+    async def delivered_before(self, cutoff: datetime, limit: int) -> list[Overdue]:
+        due = and_(orders.c.status == OrderStatus.DELIVERED.value, orders.c.delivered_at <= cutoff)
+        return await self.placers(due, orders.c.delivered_at, limit)

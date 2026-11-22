@@ -12,9 +12,12 @@ from haatly.ordering.adapters.unit_of_work import (
 from haatly.ordering.app.desk import OrderDesk
 from haatly.ordering.app.jobs import (
     AFTER_INTENT_JOB,
+    COMPLETE_ORDER_JOB,
+    COMPLETE_SWEEP_JOB,
     EXPIRE_ORDER_JOB,
     EXPIRE_SWEEP_JOB,
     OrderJobs,
+    complete_task,
     expire_task,
 )
 from haatly.ordering.app.orders import ORDER_CHANGED, Ordering
@@ -35,6 +38,8 @@ from haatly.ordering.domain.model import (
 
 __all__ = [
     "AFTER_INTENT_JOB",
+    "COMPLETE_ORDER_JOB",
+    "COMPLETE_SWEEP_JOB",
     "EXPIRE_ORDER_JOB",
     "EXPIRE_SWEEP_JOB",
     "ORDER_CHANGED",
@@ -55,6 +60,7 @@ __all__ = [
     "Placer",
     "SqlOrderingUnitOfWork",
     "SqlOrderingUnitOfWorkFactory",
+    "complete_task",
     "expire_task",
     "order_settlement_consumer",
     "ordering_metadata",

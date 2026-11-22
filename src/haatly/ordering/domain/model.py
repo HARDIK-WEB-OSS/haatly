@@ -1,6 +1,7 @@
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import StrEnum
 from uuid import UUID
 
@@ -9,6 +10,7 @@ MAX_VARIANT_UNITS = 10
 MAX_LIVE_ORDERS = 3
 MAX_LINES = 20
 MAX_ADDRESS_LENGTH = 500
+RETURN_WINDOW = timedelta(days=7)
 PIN_PATTERN = re.compile(r"[1-9][0-9]{5}", re.ASCII)
 
 
@@ -33,6 +35,8 @@ class OrderStatus(StrEnum):
     REFUNDED = "refunded"
     SHIPPED = "shipped"
     DELIVERED = "delivered"
+    RETURN_REQUESTED = "return_requested"
+    COMPLETED = "completed"
 
 
 S = OrderStatus
@@ -42,6 +46,8 @@ TRANSITIONS: Mapping[OrderStatus, frozenset[OrderStatus]] = {
     S.CANCELLED: frozenset({S.REFUND_PENDING}),
     S.PAID: frozenset({S.SHIPPED, S.REFUND_PENDING}),
     S.SHIPPED: frozenset({S.DELIVERED}),
+    S.DELIVERED: frozenset({S.RETURN_REQUESTED, S.COMPLETED}),
+    S.RETURN_REQUESTED: frozenset({S.REFUND_PENDING, S.COMPLETED}),
     S.REFUND_PENDING: frozenset({S.REFUNDED}),
 }
 

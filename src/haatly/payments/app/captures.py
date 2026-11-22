@@ -3,9 +3,11 @@ from datetime import timedelta
 from enum import StrEnum
 
 from haatly.inventory.kernel import IntentApplying
+from haatly.ledger.kernel import record_intent
 from haatly.ordering.kernel import CaptureOutcome, Ordering, apply_all
 from haatly.payments.app.ports import PaymentProvider, PaymentsUnitOfWorkFactory, found
-from haatly.platform.kernel import SYSTEM, Clock, Job, PeriodicTask
+from haatly.payments.domain.money import capture_intent, fee_of
+from haatly.platform.kernel import SYSTEM, Clock, IdSource, Job, PeriodicTask
 
 POLL_JOB = "payments.poll"
 POLL_AFTER = timedelta(minutes=2)
@@ -38,6 +40,8 @@ class Captures:
     ordering: Ordering
     applier: IntentApplying
     clock: Clock
+    ids: IdSource
+    backstop: timedelta = timedelta(seconds=30)
 
     async def record(
         self, provider_order_id: str, provider_payment_id: str, amount_paise: int
@@ -50,10 +54,16 @@ class Captures:
         async with self.uow_factory(context) as uow:
             order = found(await uow.orders.get(routed.order_id))
             now = self.clock.now()
-            if not await uow.payments.captured(routed.id, provider_payment_id, amount_paise, now):
+            fee = fee_of(amount_paise, order.platform_fee_bps)
+            captured = await uow.payments.captured(
+                routed.id, provider_payment_id, amount_paise, fee, now
+            )
+            if not captured:
                 return CaptureResult.ALREADY_RECORDED
+            legs = capture_intent(routed.id, routed.store_id, amount_paise, fee)
+            money = await record_intent(uow, self.ids, self.clock, legs, self.backstop)
             outcome, changed = await self.ordering.capture(uow, order, amount_paise)
-        await apply_all(self.applier, changed.intents, routed.placer)
+        await apply_all(self.applier, (*changed.intents, money), routed.placer)
         return RESULTS[outcome]
 
 

@@ -16,6 +16,7 @@ from haatly.inventory.domain.model import (
     intent_kind,
     receipt_intent,
     release_intent,
+    restock_intent,
     sold_account,
     stock_account,
     supply_account,
@@ -141,3 +142,17 @@ def test_a_hold_then_its_capture_or_release_leaves_nothing_held(
             settle = MovementKind.CAPTURE if len(kinds) % 2 else MovementKind.RELEASE
             held += effect_of(settle, quantity).held
     assert held == 0
+
+
+def test_a_restock_moves_sold_units_back_to_each_variant() -> None:
+    store, movement = new_id(), new_id()
+    lines = (Line(new_id(), 2), Line(new_id(), 1))
+    intent = restock_intent(movement, store, lines)
+    assert intent.kind == "inventory.restock"
+    assert [t.amount for t in intent.transfers] == [2, 1]
+    assert {t.debit_account_id for t in intent.transfers} == {sold_account(store).id}
+    assert effect_of(MovementKind.RESTOCK, 3) == Effect(on_hand=3, held=0)
+    with pytest.raises(InvalidStockChangeError):
+        restock_intent(movement, store, ())
+    with pytest.raises(InvalidStockChangeError):
+        restock_intent(movement, store, (lines[0], lines[0]))

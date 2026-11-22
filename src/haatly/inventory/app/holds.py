@@ -10,6 +10,7 @@ from haatly.inventory.domain.model import (
     capture_intent,
     hold_intent,
     release_intent,
+    restock_intent,
 )
 from haatly.ledger.kernel import Intent, NewIntent, record_intent
 from haatly.platform.kernel import Clock, IdSource
@@ -62,3 +63,9 @@ class Holds:
         )
         new = release_intent(release.id, hold.id, hold.store_id, lines, position)
         return await self.record(uow, release, new)
+
+    async def restock(
+        self, uow: InventoryUnitOfWork, store_id: UUID, lines: tuple[Line, ...]
+    ) -> tuple[Movement, Intent]:
+        restock = Movement(self.ids.new_id(), store_id, MovementKind.RESTOCK, lines)
+        return await self.record(uow, restock, restock_intent(restock.id, store_id, lines))

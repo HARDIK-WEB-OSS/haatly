@@ -42,7 +42,9 @@ TEST_PASSWORDS = {
 TEST_WEBHOOK_SECRET = "whsec_test_0123456789"
 TRUNCATED_TABLES = (
     "payments.webhook_inbox",
+    "payments.settlements",
     "payments.refunds",
+    "payments.returns",
     "payments.payments",
     "ordering.order_events",
     "ordering.order_lines",

@@ -29,6 +29,7 @@ from haatly.payments.public import (
     PaymentSettings,
     SqlPaymentsUnitOfWorkFactory,
     admin_operations_router,
+    aftercare_router,
     checkout_page_router,
     payments_router,
 )
@@ -85,6 +86,8 @@ def attach_commerce(app: FastAPI, commerce: Commerce) -> None:
     app.state.checkout = commerce.checkout
     app.state.payment_desk = commerce.payment_desk
     app.state.webhook_inbox = commerce.webhook_inbox
+    app.state.seller_refunds = commerce.seller_refunds
+    app.state.returns = commerce.returns
     app.state.payments_uow = SqlPaymentsUnitOfWorkFactory(app.state.engine)
 
 
@@ -161,6 +164,7 @@ def create_app(
         ordering_router,
         payments_router,
         admin_operations_router,
+        aftercare_router,
     )
     for router in versioned:
         app.include_router(router, prefix=API_PREFIX)

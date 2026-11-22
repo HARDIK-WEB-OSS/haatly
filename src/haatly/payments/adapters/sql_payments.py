@@ -8,8 +8,21 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from haatly.ordering.public import Placer
-from haatly.payments.adapters.tables import payments, refunds, webhook_inbox
-from haatly.payments.app.ports import DeadLetter, InboxEntry, Payment, Refund
+from haatly.payments.adapters.tables import (
+    payments,
+    refunds,
+    returns,
+    settlements,
+    webhook_inbox,
+)
+from haatly.payments.app.ports import (
+    DeadLetter,
+    InboxEntry,
+    Payment,
+    Refund,
+    ReturnRequest,
+    ReturnStatus,
+)
 from haatly.payments.domain.model import OPEN_REFUNDS, PaymentStatus, RefundStatus
 from haatly.platform.public import ActorRole
 
@@ -30,6 +43,7 @@ def payment_from_row(row: Any) -> Payment:
         provider_payment_id=row.provider_payment_id,
         captured_paise=row.captured_paise,
         failure_reason=row.failure_reason,
+        fee_paise=row.fee_paise,
     )
 
 
@@ -43,6 +57,9 @@ def refund_from_row(row: Any) -> Refund:
         reason=row.reason,
         status=RefundStatus(row.status),
         provider_refund_id=row.provider_refund_id,
+        request_key=row.request_key,
+        return_id=row.return_id,
+        fee_paise=row.fee_paise,
     )
 
 
@@ -97,7 +114,12 @@ class SqlPaymentRepository:
         )
 
     async def captured(
-        self, payment_id: UUID, provider_payment_id: str, amount_paise: int, now: datetime
+        self,
+        payment_id: UUID,
+        provider_payment_id: str,
+        amount_paise: int,
+        fee_paise: int,
+        now: datetime,
     ) -> bool:
         return await self.change(
             payment_id,
@@ -105,6 +127,7 @@ class SqlPaymentRepository:
             status=PaymentStatus.CAPTURED.value,
             provider_payment_id=provider_payment_id,
             captured_paise=amount_paise,
+            fee_paise=fee_paise,
             updated_at=now,
         )
 
@@ -147,6 +170,8 @@ class SqlRefundRepository:
                 amount_paise=refund.amount_paise,
                 reason=refund.reason,
                 status=refund.status.value,
+                request_key=refund.request_key,
+                return_id=refund.return_id,
                 created_at=now,
                 updated_at=now,
             )
@@ -171,6 +196,23 @@ class SqlRefundRepository:
             )
         ).first()
         return None if row is None else refund_from_row(row)
+
+    async def for_key(self, payment_id: UUID, request_key: str) -> Refund | None:
+        row = (
+            await self.connection.execute(
+                select(refunds).where(
+                    refunds.c.payment_id == payment_id, refunds.c.request_key == request_key
+                )
+            )
+        ).first()
+        return None if row is None else refund_from_row(row)
+
+    async def record_fee(self, refund_id: UUID, fee_paise: int, now: datetime) -> None:
+        await self.connection.execute(
+            update(refunds)
+            .where(refunds.c.id == refund_id)
+            .values(fee_paise=fee_paise, updated_at=now)
+        )
 
     async def submitted(self, refund_id: UUID, provider_refund_id: str, now: datetime) -> bool:
         result = await self.connection.execute(
@@ -250,3 +292,80 @@ class SqlInboxRepository:
             DeadLetter(row.id, row.event_key, row.event_type, row.error, row.received_at)
             for row in rows
         ]
+
+
+def return_from_row(row: Any) -> ReturnRequest:
+    return ReturnRequest(
+        id=row.id,
+        order_id=row.order_id,
+        store_id=row.store_id,
+        placer=Placer(ActorRole(row.placed_by_role), row.buyer_user_id, row.placed_by_store_id),
+        status=ReturnStatus(row.status),
+        reason=row.reason,
+    )
+
+
+class SqlReturnRepository:
+    def __init__(self, connection: AsyncConnection) -> None:
+        self.connection = connection
+
+    async def add(self, request: ReturnRequest, now: datetime) -> None:
+        await self.connection.execute(
+            insert(returns).values(
+                id=request.id,
+                order_id=request.order_id,
+                store_id=request.store_id,
+                buyer_user_id=request.placer.user_id,
+                placed_by_role=request.placer.role.value,
+                placed_by_store_id=request.placer.store_id,
+                status=request.status.value,
+                reason=request.reason,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+    async def one(self, condition: Any) -> ReturnRequest | None:
+        row = (await self.connection.execute(select(returns).where(condition))).first()
+        return None if row is None else return_from_row(row)
+
+    async def get(self, return_id: UUID) -> ReturnRequest | None:
+        return await self.one(returns.c.id == return_id)
+
+    async def for_order(self, order_id: UUID) -> ReturnRequest | None:
+        return await self.one(returns.c.order_id == order_id)
+
+    async def move(
+        self, return_id: UUID, current: ReturnStatus, target: ReturnStatus, now: datetime
+    ) -> bool:
+        result = await self.connection.execute(
+            update(returns)
+            .where(returns.c.id == return_id, returns.c.status == current.value)
+            .values(status=target.value, updated_at=now)
+        )
+        return result.rowcount == 1
+
+
+class SqlSettlementRepository:
+    def __init__(self, connection: AsyncConnection) -> None:
+        self.connection = connection
+
+    async def add(
+        self, settlement_id: UUID, provider_id: str, net: int, fee: int, now: datetime
+    ) -> UUID:
+        statement = (
+            insert(settlements)
+            .values(
+                id=settlement_id,
+                provider_settlement_id=provider_id,
+                net_paise=net,
+                fee_paise=fee,
+                created_at=now,
+            )
+            .on_conflict_do_nothing(index_elements=[settlements.c.provider_settlement_id])
+        )
+        await self.connection.execute(statement)
+        existing = await self.connection.scalar(
+            select(settlements.c.id).where(settlements.c.provider_settlement_id == provider_id)
+        )
+        return UUID(str(existing))

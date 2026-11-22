@@ -21,6 +21,7 @@ from haatly.payments.public import (
     ProviderRejectedError,
     ProviderUnavailableError,
     RecordMissingError,
+    RefundAsk,
     SqlPaymentsUnitOfWorkFactory,
     found,
     on_order_changed,
@@ -408,7 +409,9 @@ async def test_a_refund_of_a_paid_order_leaves_it_paid_and_skips_other_refunds(
     await fake_of(api).create_refund(attempt.id, 100, "someone-elses-receipt")
     assert buyer.user_id is not None
     placer = Placer(ActorRole.BUYER, buyer.user_id, None)
-    refund = await commerce.refunds.requested(placer, UUID(placed["order"]["id"]), "goodwill")
+    refund = await commerce.refunds.requested(
+        placer, RefundAsk(UUID(placed["order"]["id"]), "goodwill", "seller:k")
+    )
     assert refund is not None
     await commerce.refunds.submit(placer.context, refund)
     assert len(fake_of(api).refunds) == 2

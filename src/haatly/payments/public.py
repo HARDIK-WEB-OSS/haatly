@@ -1,4 +1,5 @@
 from haatly.payments.adapters.admin_routes import router as admin_operations_router
+from haatly.payments.adapters.aftercare_routes import router as aftercare_router
 from haatly.payments.adapters.consumers import REFUND_CONSUMER, refund_consumer
 from haatly.payments.adapters.fake import FakeRazorpay
 from haatly.payments.adapters.page import router as checkout_page_router
@@ -14,6 +15,12 @@ from haatly.payments.adapters.tables import metadata as payments_metadata
 from haatly.payments.adapters.unit_of_work import (
     SqlPaymentsUnitOfWork,
     SqlPaymentsUnitOfWorkFactory,
+)
+from haatly.payments.app.aftercare import (
+    RECORD_SETTLEMENT_JOB,
+    Returns,
+    SellerRefunds,
+    Settlements,
 )
 from haatly.payments.app.captures import POLL_JOB, CaptureResult, Captures, Poller, poll_task
 from haatly.payments.app.checkout import (
@@ -33,9 +40,10 @@ from haatly.payments.app.ports import (
     ProviderUnavailableError,
     RecordMissingError,
     Refund,
+    ReturnStatus,
     found,
 )
-from haatly.payments.app.refunds import START_REFUND_JOB, Refunds, on_order_changed
+from haatly.payments.app.refunds import START_REFUND_JOB, RefundAsk, Refunds, on_order_changed
 from haatly.payments.app.webhooks import (
     PROCESS_WEBHOOK_JOB,
     InboxStatus,
@@ -68,6 +76,7 @@ __all__ = [
     "OPEN_PROVIDER_ORDER_JOB",
     "POLL_JOB",
     "PROCESS_WEBHOOK_JOB",
+    "RECORD_SETTLEMENT_JOB",
     "REFUND_CONSUMER",
     "START_REFUND_JOB",
     "WEBHOOK_PATH",
@@ -95,13 +104,19 @@ __all__ = [
     "RazorpayHttp",
     "RecordMissingError",
     "Refund",
+    "RefundAsk",
     "RefundStatus",
     "Refunds",
+    "ReturnStatus",
+    "Returns",
+    "SellerRefunds",
+    "Settlements",
     "SqlPaymentsUnitOfWork",
     "SqlPaymentsUnitOfWorkFactory",
     "WebhookInbox",
     "WebhookWorker",
     "admin_operations_router",
+    "aftercare_router",
     "checkout_page_router",
     "checkout_signature_valid",
     "found",

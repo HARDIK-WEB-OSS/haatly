@@ -37,7 +37,8 @@ movements = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("settled_at", DateTime(timezone=True), nullable=True),
     CheckConstraint(
-        "kind IN ('receipt', 'write_down', 'hold', 'capture', 'release')", name="kind_known"
+        "kind IN ('receipt', 'write_down', 'hold', 'capture', 'release', 'restock')",
+        name="kind_known",
     ),
     CheckConstraint("status IN ('pending', 'applied', 'rejected', 'flagged')", name="status_known"),
     CheckConstraint(

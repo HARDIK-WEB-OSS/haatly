@@ -21,6 +21,7 @@ SOLD_CODE = 22
 RECEIPT_CODE = 30
 WRITE_DOWN_CODE = 31
 HOLD_CODE = 32
+RESTOCK_CODE = 33
 
 
 class InvalidStockChangeError(ValueError):
@@ -33,6 +34,7 @@ class MovementKind(StrEnum):
     HOLD = "hold"
     CAPTURE = "capture"
     RELEASE = "release"
+    RESTOCK = "restock"
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,7 @@ EFFECTS = {
     MovementKind.HOLD: Effect(on_hand=0, held=1),
     MovementKind.CAPTURE: Effect(on_hand=-1, held=-1),
     MovementKind.RELEASE: Effect(on_hand=0, held=-1),
+    MovementKind.RESTOCK: Effect(on_hand=1, held=0),
 }
 
 
@@ -168,3 +171,22 @@ def release_intent(
         raise InvalidStockChangeError("the hold has no such line")
     void = voiding_of(pending[position], derive_id(release_id, "inventory.release"))
     return NewIntent(intent_kind(MovementKind.RELEASE), release_id, (void,))
+
+
+def restock_intent(movement_id: UUID, store_id: UUID, lines: tuple[Line, ...]) -> NewIntent:
+    if not lines or len({line.variant_id for line in lines}) != len(lines):
+        raise InvalidStockChangeError("a restock needs distinct variants")
+    sold = sold_account(store_id)
+    transfers = tuple(
+        TransferSpec(
+            derive_id(movement_id, f"inventory.restock.{position}"),
+            sold.id,
+            stock_account(line.variant_id).id,
+            line.quantity,
+            Ledger.INVENTORY,
+            RESTOCK_CODE,
+        )
+        for position, line in enumerate(lines)
+    )
+    accounts = (sold, *(stock_account(line.variant_id) for line in lines))
+    return NewIntent(intent_kind(MovementKind.RESTOCK), movement_id, transfers, accounts)

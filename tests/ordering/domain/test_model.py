@@ -40,6 +40,10 @@ def test_every_legal_transition_from_adr_0010_and_no_other() -> None:
         (S.PAID, S.REFUND_PENDING),
         (S.SHIPPED, S.DELIVERED),
         (S.REFUND_PENDING, S.REFUNDED),
+        (S.DELIVERED, S.RETURN_REQUESTED),
+        (S.DELIVERED, S.COMPLETED),
+        (S.RETURN_REQUESTED, S.REFUND_PENDING),
+        (S.RETURN_REQUESTED, S.COMPLETED),
     }
     assert {(a, b) for a, targets in TRANSITIONS.items() for b in targets} == expected
 

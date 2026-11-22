@@ -44,6 +44,7 @@ class Order:
     lines: tuple[PricedLine, ...]
     capture_id: UUID | None = None
     cancel_reason: str | None = None
+    delivered_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,8 @@ class OrderRepository(Protocol):
     ) -> Sequence[Order]: ...
 
     async def overdue(self, now: datetime, limit: int) -> Sequence[Overdue]: ...
+
+    async def delivered_before(self, cutoff: datetime, limit: int) -> Sequence[Overdue]: ...
 
 
 class OrderRecords(Protocol):
