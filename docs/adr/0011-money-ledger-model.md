@@ -1,6 +1,6 @@
 # 0011 Money ledger model (TigerBeetle ledger 1, INR in paise)
 
-- Status: Implemented (6d7f8eb) for capture, refund and settlement legs; payouts are Accepted for M6. Corrected on 2026-11-22 (refund fee split).
+- Status: Implemented (6d7f8eb, 5d3077a) for capture, refund, settlement and payout legs. Corrected on 2026-11-22 (refund fee split).
 - Date: 2026-11-18
 
 ## Decision

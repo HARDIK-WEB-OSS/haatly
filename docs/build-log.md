@@ -161,3 +161,38 @@ M5 exit, met:
 - Full check green except the corrected flake above.
 
 Next: M6 (payouts, reconciliation, pruning).
+
+## 2026-11-22: M6 red run
+
+`pytest tests/payouts` before any implementation:
+`ModuleNotFoundError: No module named 'haatly.payouts'`.
+
+## 2026-11-22: M6 built (awaiting the closing check)
+
+- Payouts (SimulatedPayouts on the bank path; RazorpayRoute contract-tested, not enabled), daily
+  reconciliation with exceptions and an admin view, stuck-refund settlement, retention job
+  (ADR 0022, migration 0019).
+- M6 exit tests passed on their first run (`tests/reconciliation`): 20 orders across 4 stores
+  with partial refunds, completion and payouts reconcile to 0 paise unexplained, every store's
+  `seller_payable` returns to exactly 0 after payout; a stuck refund is settled from Razorpay's
+  record; one planted mismatch of each kind (missing capture, amount mismatch, ledger mismatch)
+  is detected, listed to admins, and resolved on the next clean run.
+- Hypothesis also found that the earnings test generator produced refund fee parts the real
+  split never produces; the generator now uses `refund_split`, and `earning_of` refuses inputs
+  that would give a negative earning.
+
+## 2026-11-22: M6 closed (5d3077a and the payout-retry fix)
+
+Closing check run 8: exit 0. Lint, mypy, migration round trip green; 781 tests passed in
+38 min; total coverage 98.04%; strict per-package coverage complete, including payouts and
+reconciliation; pip-audit no known vulnerabilities.
+
+M6 exit, met: N = 20 simulated orders across 4 stores with partial refunds, completion and
+payouts reconcile to 0 paise unexplained; a stuck refund is settled by reconciliation; one
+planted mismatch of each kind (missing capture, amount mismatch, ledger mismatch) is detected.
+
+After the check, writing the runbook exposed a gap: a failed payout kept its orders marked as
+paid out. Fixed in its own commit (migration 0020, items keyed by order and payout); migration
+round trip green; payouts and reconciliation tests 25 passed.
+
+Next: M7.

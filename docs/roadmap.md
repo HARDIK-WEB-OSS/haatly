@@ -47,7 +47,7 @@ proposed deploying before checkout; that plan was not adopted, and the milestone
 
 ## M6: payouts and reconciliation
 
-- **M6 pruning.** A scheduled job deletes sessions past their absolute expiry and rate-limit
+- **Done (5d3077a): M6 pruning.** A scheduled job deletes sessions past their absolute expiry and rate-limit
   counters older than a day. It joins the retention job ADR 0003 and ADR 0004 already place in M6
   (published outbox rows, processed events, succeeded jobs, stored idempotency responses).
 

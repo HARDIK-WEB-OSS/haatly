@@ -1,6 +1,6 @@
 # 0022 Payouts, reconciliation and retention
 
-- Status: Accepted
+- Status: Implemented (5d3077a, cf0bd5a)
 - Date: 2026-11-22
 
 ## Context
