@@ -44,3 +44,50 @@ The email is matched after trimming and lower-casing, like at login.
 
 **Removing admin rights** has no task yet. Until it does, it is a manual `UPDATE` as `haatly_ops`,
 which the Postgres log records.
+
+## Retry a dead job
+
+Jobs that failed `max_attempts` times are `dead` (ADR 0003). An admin can see and revive them.
+
+1. `GET /v1/admin/jobs/dead` lists id, kind, attempts and the last error. Payloads are not shown.
+2. Fix the cause first (for example Razorpay credentials, or TigerBeetle unreachable).
+3. `POST /v1/admin/jobs/{id}/retry` queues it again with zero attempts. Answer 202. The action is
+   written to `platform.audit_log` as `platform.job_retried`.
+
+A second retry of the same job answers 404: it is no longer dead.
+
+## Look at dead-lettered webhooks
+
+`GET /v1/admin/webhooks/dead-lettered` lists Razorpay webhooks whose body was signed correctly
+but did not match the expected shape. The payload is not shown (it carries buyer contact data);
+read it from `payments.webhook_inbox` as `haatly_ops` if needed. Razorpay retries for 24 hours,
+so a schema fix deployed within that time recovers the event.
+
+## Set a store's platform fee
+
+`PUT /v1/admin/stores/{store_id}/platform-fee` with `{"platform_fee_bps": n}`, 0 to 10 000.
+It applies to orders placed afterwards; placed orders keep the fee they were placed with.
+Audited as `store.platform_fee_changed`.
+
+## Reconciliation exceptions
+
+`reconciliation.daily` runs every day (ADR 0022). Open exceptions:
+`GET /v1/admin/reconciliation/exceptions`.
+
+| Kind | Meaning | What to do |
+|---|---|---|
+| `missing_capture` | Razorpay captured a payment Haatly has no record of | Find the order by `details.provider_order_id`; if it is ours, the poll job or a webhook replay records it; otherwise refund it from the Razorpay dashboard |
+| `amount_mismatch` | Razorpay captured a different amount | Compare with the order total; the late-capture rule refunds mismatches automatically, so a lasting one needs investigation |
+| `ledger_mismatch` | A store's payable in TigerBeetle differs from Postgres | Run the ledger reconciler, check `ledger.drift` and pending intents; never adjust balances by hand |
+
+Exceptions resolve themselves when a later run no longer sees them. Stuck refunds are settled by
+the job from Razorpay's own record; never update `payments.refunds` by hand.
+
+## Payouts
+
+`payouts.sweep` runs weekly and pays each store for orders that completed their 7-day return
+window. Development uses `SimulatedPayouts`. Razorpay Route is built but not enabled; enabling it
+needs Route activation on the Razorpay account and a linked account per store (owner task).
+A failed payout returns the money to the seller's payable, and its orders count as unpaid again,
+so the next weekly sweep retries them (migration 0020). To retry sooner, fix the cause and run
+the sweep job.

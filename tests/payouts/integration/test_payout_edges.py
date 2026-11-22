@@ -132,7 +132,10 @@ async def test_a_failed_payout_returns_the_money_to_the_seller(
     assert payout.status is PayoutStatus.FAILED
     failed = await count(app_engine, "SELECT count(*) FROM payouts.payouts WHERE status = 'failed'")
     assert failed == 1
-    assert await payouts.pay(context, shop.store.id) is None
+    retried = await commerce.payouts.pay(context, shop.store.id)
+    assert retried is not None
+    assert retried.status is PayoutStatus.PAID
+    assert await commerce.payouts.pay(context, shop.store.id) is None
 
 
 async def test_a_payout_the_ledger_refuses_is_marked_failed(

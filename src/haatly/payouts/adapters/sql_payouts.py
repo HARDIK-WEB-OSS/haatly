@@ -55,13 +55,14 @@ payout_items = Table(
     "payout_items",
     metadata,
     Column("order_id", PgUUID(as_uuid=True), primary_key=True),
-    Column("payout_id", PgUUID(as_uuid=True), nullable=False),
+    Column("payout_id", PgUUID(as_uuid=True), primary_key=True),
     Column("store_id", PgUUID(as_uuid=True), nullable=False),
     Column("amount_paise", BigInteger, nullable=False),
     CheckConstraint("amount_paise >= 0", name="amount_not_negative"),
     ForeignKeyConstraint(["store_id", "payout_id"], [payouts.c.store_id, payouts.c.id]),
     ForeignKeyConstraint(["store_id", "order_id"], [orders.c.store_id, orders.c.id]),
     Index("ix_payout_items_payout_id", "payout_id"),
+    Index("ix_payout_items_order_id", "order_id"),
 )
 
 
@@ -95,7 +96,12 @@ class SqlPayoutRepository:
 
     async def paid_orders(self, order_ids: Sequence[UUID]) -> set[UUID]:
         rows = await self.connection.execute(
-            select(payout_items.c.order_id).where(payout_items.c.order_id.in_(order_ids))
+            select(payout_items.c.order_id)
+            .join(payouts, payouts.c.id == payout_items.c.payout_id)
+            .where(
+                payout_items.c.order_id.in_(order_ids),
+                payouts.c.status != PayoutStatus.FAILED.value,
+            )
         )
         return {row.order_id for row in rows}
 
