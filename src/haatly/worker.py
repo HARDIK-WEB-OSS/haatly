@@ -30,6 +30,7 @@ from haatly.platform.public import (
     SystemClock,
     Uuid7Source,
     Worker,
+    configure_logging,
     create_engine,
     database_url,
     plain_dsn,
@@ -104,6 +105,7 @@ async def run(settings: Settings, ledger: LedgerSettings, payments: PaymentSetti
 
 
 def main() -> None:
+    configure_logging()
     asyncio.run(run(Settings(), LedgerSettings(), PaymentSettings()))
 
 

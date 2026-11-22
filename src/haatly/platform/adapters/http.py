@@ -12,6 +12,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from haatly.platform.adapters.logs import request_id_var
 from haatly.platform.domain.pagination import (
     MAX_PAGE_SIZE,
     Cursor,
@@ -138,6 +139,7 @@ class RequestIdMiddleware:
             return
         request_id = secrets.token_hex(16)
         scope.setdefault("state", {})["request_id"] = request_id
+        request_id_var.set(request_id)
 
         async def send_with_id(message: Message) -> None:
             if message["type"] == "http.response.start":

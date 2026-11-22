@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from enum import StrEnum
 from uuid import UUID
 
 MAX_EMAIL_LENGTH = 254
@@ -37,6 +38,9 @@ class User:
     password_hash: str
     is_admin: bool
     created_at: datetime
+    email_verified_at: datetime | None = None
+    consent_version: str | None = None
+    consent_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -71,3 +75,23 @@ class SessionPolicy:
 
     def needs_touch(self, session: Session, now: datetime) -> bool:
         return now - session.last_seen_at >= self.touch_after
+
+
+PRIVACY_VERSION = "2026-11-22"
+VERIFY_LIFETIME = timedelta(hours=24)
+RESET_LIFETIME = timedelta(minutes=30)
+
+
+class TokenPurpose(StrEnum):
+    VERIFY = "verify"
+    RESET = "reset"
+
+
+@dataclass(frozen=True)
+class EmailToken:
+    id: UUID
+    user_id: UUID
+    purpose: TokenPurpose
+    token_hash: str
+    expires_at: datetime
+    created_at: datetime

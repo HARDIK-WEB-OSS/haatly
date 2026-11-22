@@ -7,6 +7,17 @@ from haatly.platform.adapters.database import (
     module_metadata,
     plain_dsn,
 )
+from haatly.platform.adapters.email import (
+    EmailNotSentError,
+    EmailProvider,
+    EmailSettings,
+    FileEmailSender,
+    InsecureEmailSettingsError,
+    MemoryEmailSender,
+    PostmarkEmailSender,
+    email_sender,
+    postmark_client,
+)
 from haatly.platform.adapters.http import (
     ApiError,
     NonBlank,
@@ -23,6 +34,7 @@ from haatly.platform.adapters.http import (
     strip_nul,
 )
 from haatly.platform.adapters.idempotent_http import IDEMPOTENCY_HEADER, Outcome, idempotent
+from haatly.platform.adapters.logs import JsonFormatter, configure_logging, scrub
 from haatly.platform.adapters.postgres_signals import PgLeaderLock, PgWakeup
 from haatly.platform.adapters.retention import prune_platform
 from haatly.platform.adapters.routes import router
@@ -50,6 +62,7 @@ from haatly.platform.app.scheduler import PeriodicTask, Scheduler
 from haatly.platform.app.worker import Worker
 from haatly.platform.domain.audit import AuditAction
 from haatly.platform.domain.clock import Clock, FrozenClock
+from haatly.platform.domain.email import EmailMessage, EmailSender
 from haatly.platform.domain.events import DELIVER_EVENT_JOB, NewEvent, OutboxEvent, Subscriptions
 from haatly.platform.domain.idempotency import (
     BodyMismatch,
@@ -85,13 +98,20 @@ __all__ = [
     "Cursor",
     "DbRole",
     "Decision",
+    "EmailMessage",
+    "EmailNotSentError",
+    "EmailProvider",
+    "EmailSender",
+    "EmailSettings",
     "Environment",
     "EventConsumer",
     "EventDelivery",
+    "FileEmailSender",
     "FrozenClock",
     "IdSource",
     "IdempotencyGate",
     "InFlight",
+    "InsecureEmailSettingsError",
     "InsecureProductionSettingsError",
     "InvalidCursorError",
     "InvalidIdempotencyKeyError",
@@ -99,7 +119,9 @@ __all__ = [
     "Job",
     "JobHandler",
     "JobRunner",
+    "JsonFormatter",
     "JsonObject",
+    "MemoryEmailSender",
     "NewEvent",
     "NewJob",
     "NonBlank",
@@ -114,6 +136,7 @@ __all__ = [
     "PeriodicTask",
     "PgLeaderLock",
     "PgWakeup",
+    "PostmarkEmailSender",
     "Proceed",
     "RateDecision",
     "RateLimitRule",
@@ -135,9 +158,11 @@ __all__ = [
     "Uuid7Source",
     "Worker",
     "bounded",
+    "configure_logging",
     "create_engine",
     "database_url",
     "decode_cursor",
+    "email_sender",
     "encode_cursor",
     "enqueue_job",
     "examples",
@@ -151,12 +176,14 @@ __all__ = [
     "page_of",
     "plain_dsn",
     "platform_metadata",
+    "postmark_client",
     "prune_platform",
     "record_audit",
     "record_event",
     "register_error_handlers",
     "retry_dead_job",
     "router",
+    "scrub",
     "strip_nul",
     "unit_random",
 ]

@@ -17,9 +17,10 @@ from starlette.routing import BaseRoute
 
 from haatly.catalog.public import Product, ProductStatus, ProductVisibility, Variant
 from haatly.discovery.public import PinCode
+from haatly.identity.domain.model import TokenPurpose
 from haatly.membership.public import Membership, MembershipLevel, MembershipStatus
 from haatly.payments.public import WEBHOOK_PATH, hex_hmac
-from haatly.platform.public import IDEMPOTENCY_HEADER, SystemClock
+from haatly.platform.public import IDEMPOTENCY_HEADER, SYSTEM, SystemClock
 from haatly.stores.public import PriceVisibility, Store, StoreStatus
 from tests.world import ANONYMOUS, PASSWORD, Actor, Api, IssuedInvite, Seeder, unique
 
@@ -65,6 +66,10 @@ WEBHOOK_SECRET = "whsec_test_0123456789"
 WEBHOOK_ROUTE = f"POST /v1{WEBHOOK_PATH}"
 ORDER_ROUTE_MARKERS = ("{order_id}", "/orders", "/checkout", "{return_id}")
 STATIC_FILE = "checkout.js"
+TOKEN_ROUTES = {
+    "POST /v1/auth/verify": TokenPurpose.VERIFY,
+    "POST /v1/auth/password-reset/confirm": TokenPurpose.RESET,
+}
 
 
 class Mode(StrEnum):
@@ -210,6 +215,7 @@ class World:
             "return_id": str(uuid4()),
             "job_id": self.dead_job_id,
             "name": STATIC_FILE,
+            "action": "verify",
         }
 
     @property
@@ -478,10 +484,19 @@ class LeakSuite:
     secrets_of: Callable[[World], set[str]] = all_secrets
     control_actors: tuple[str, ...] = CONTROL_ACTORS
 
+    async def email_token(self, actor: Actor, purpose: TokenPurpose) -> str:
+        recovery = self.api.app.state.recovery
+        assert actor.user_id is not None
+        async with recovery.uow_factory(SYSTEM) as uow:
+            return str(await recovery.issue(uow, actor.user_id, purpose, SystemClock().now()))
+
     async def send(self, case: RouteCase, actor: Actor, world: World, mode: Mode) -> Any:
         if case.name == WEBHOOK_ROUTE:
             return await self.webhook(mode)
         body = body_for(case, actor, world, mode)
+        purpose = TOKEN_ROUTES.get(case.name)
+        if purpose is not None and mode is Mode.CONTROL and actor.user_id is not None:
+            body["token"] = await self.email_token(actor, purpose)
         path = path_for(case, world)
         query = query_for(case, world)
         url = f"{path}?{urlencode(query)}" if query else path

@@ -13,6 +13,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from haatly.identity.public import PRIVACY_VERSION
 from haatly.main import create_app
 from haatly.platform.public import Settings
 from tests.world import PASSWORD, unique
@@ -94,9 +95,9 @@ async def edge(
 
 async def registered(edge: Edge) -> str:
     email = f"{unique('victim')}@example.test"
-    body = {"email": email, "password": PASSWORD}
+    body = {"email": email, "password": PASSWORD, "privacy_version": PRIVACY_VERSION}
     response = await edge.post("/v1/auth/register", body, CADDY, "192.0.2.1")
-    assert response.status_code == 201, response.text
+    assert response.status_code == 202, response.text
     return email
 
 

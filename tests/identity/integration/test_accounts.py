@@ -8,15 +8,19 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from haatly.identity.public import (
+    PRIVACY_VERSION,
     SESSION_COOKIE,
     Accounts,
     Argon2idHasher,
     InvalidCredentialsError,
+    Recovery,
     SecretTokens,
+    SignedIn,
     SqlIdentityUnitOfWorkFactory,
 )
 from haatly.platform.public import (
     FrozenClock,
+    MemoryEmailSender,
     RateLimitedError,
     RateLimiter,
     SqlUnitOfWorkFactory,
@@ -42,12 +46,34 @@ def session_of(response: httpx.Response) -> str:
     return response.cookies[SESSION_COOKIE]
 
 
+def body_for(email: str, password: str = PASSWORD) -> dict[str, str]:
+    return {"email": email, "password": password, "privacy_version": PRIVACY_VERSION}
+
+
 async def register(api: Api, email: str, password: str = PASSWORD) -> str:
-    response = await api.call(
-        "POST", "/v1/auth/register", json={"email": email, "password": password}
+    response = await api.call("POST", "/v1/auth/register", json=body_for(email, password))
+    assert response.status_code == 202, response.text
+    login = await api.call("POST", "/v1/auth/login", json={"email": email, "password": password})
+    assert login.status_code == 200, login.text
+    return session_of(login)
+
+
+def recovery_for(service: Accounts) -> Recovery:
+    return Recovery(
+        service.uow_factory,
+        service.hasher,
+        service.tokens,
+        service.limiter,
+        MemoryEmailSender(),
+        service.ids,
+        service.clock,
+        "https://haatly.test",
     )
-    assert response.status_code == 201, response.text
-    return session_of(response)
+
+
+async def signup(service: Accounts, email: str, ip: str = "10.0.0.9") -> SignedIn:
+    await recovery_for(service).register(email, PASSWORD, PRIVACY_VERSION, ip)
+    return await service.login(email, PASSWORD, "10.0.0.8", None)
 
 
 def accounts(
@@ -64,15 +90,15 @@ def accounts(
     )
 
 
-async def test_registration_stores_an_argon2id_hash_and_sets_a_strict_cookie(
+async def test_registration_stores_an_argon2id_hash_and_login_sets_a_strict_cookie(
     api: Api, app_engine: AsyncEngine
 ) -> None:
     email = new_email()
-    response = await api.call(
-        "POST", "/v1/auth/register", json={"email": email, "password": PASSWORD}
-    )
-    assert response.status_code == 201
-    assert response.json()["email"] == email
+    response = await api.call("POST", "/v1/auth/register", json=body_for(email))
+    assert response.status_code == 202
+    assert response.json() == {"status": "check_your_email"}
+    assert "set-cookie" not in response.headers
+    response = await api.call("POST", "/v1/auth/login", json={"email": email, "password": PASSWORD})
     cookie = response.headers["set-cookie"].lower()
     assert all(flag in cookie for flag in ("httponly", "secure", "samesite=lax", "path=/"))
     assert (await stored_hash(app_engine, email)).startswith("$argon2id$")
@@ -92,9 +118,7 @@ async def test_the_session_cookie_identifies_the_user(api: Api) -> None:
     [("not-an-email", PASSWORD), ("short@example.test", "tiny"), ("", PASSWORD)],
 )
 async def test_unacceptable_registrations_are_refused(api: Api, email: str, password: str) -> None:
-    response = await api.call(
-        "POST", "/v1/auth/register", json={"email": email, "password": password}
-    )
+    response = await api.call("POST", "/v1/auth/register", json=body_for(email, password))
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
 
@@ -107,14 +131,16 @@ async def test_nul_bytes_are_stripped_and_emails_are_normalised(api: Api) -> Non
 
 async def test_an_email_can_register_only_once_even_concurrently(api: Api) -> None:
     email = new_email()
-    body = {"email": email, "password": PASSWORD}
     statuses = sorted(
         response.status_code
         for response in await asyncio.gather(
-            *(api.call("POST", "/v1/auth/register", json=body) for _ in range(5))
+            *(api.call("POST", "/v1/auth/register", json=body_for(email)) for _ in range(5))
         )
     )
-    assert statuses == [201, 409, 409, 409, 409]
+    assert statuses == [202] * 5
+    sent = api.app.state.recovery.sender.sent
+    tags = sorted(message.tag for message in sent if message.to == email)
+    assert tags == ["already_registered"] * 4 + ["verify"]
 
 
 async def test_login_rotates_the_session_and_logout_ends_it(api: Api) -> None:
@@ -169,7 +195,7 @@ async def test_login_rehashes_a_hash_made_with_weaker_parameters(
     clock = FrozenClock()
     weak = Argon2idHasher(PasswordHasher(time_cost=1, memory_cost=8192, type=Type.ID))
     email = new_email()
-    await accounts(app_engine, clock, weak).register(email, PASSWORD, "10.0.0.9")
+    await signup(accounts(app_engine, clock, weak), email)
     old_hash = await stored_hash(app_engine, email)
     strong = Argon2idHasher()
     assert strong.needs_rehash(old_hash)
@@ -186,7 +212,7 @@ async def test_login_limits_apply_per_email_and_ip_without_locking_the_account(
     clock = FrozenClock()
     service = accounts(app_engine, clock)
     email = new_email()
-    await service.register(email, PASSWORD, "10.0.0.9")
+    await recovery_for(service).register(email, PASSWORD, PRIVACY_VERSION, "10.0.0.9")
     for _ in range(10):
         with pytest.raises(InvalidCredentialsError):
             await service.login(email, "wrong-password", "10.0.0.1", None)
@@ -218,14 +244,14 @@ async def test_sessions_expire_after_idling_and_at_their_absolute_limit(
 ) -> None:
     clock = FrozenClock()
     service = accounts(app_engine, clock)
-    signed_in = await service.register(new_email(), PASSWORD, "10.0.0.9")
+    signed_in = await signup(service, new_email())
     clock.advance(timedelta(hours=23))
     assert await service.resolve(signed_in.token) is not None
     clock.advance(timedelta(hours=23))
     assert await service.resolve(signed_in.token) is not None
     clock.advance(timedelta(hours=24, seconds=1))
     assert await service.resolve(signed_in.token) is None
-    busy = await service.register(new_email(), PASSWORD, "10.0.0.9")
+    busy = await signup(service, new_email())
     for _ in range(14):
         assert await service.resolve(busy.token) is not None
         clock.advance(timedelta(hours=23))
@@ -252,7 +278,7 @@ class CrashingTokens(SecretTokens):
 
 
 async def two_sessions(service: Accounts, email: str) -> tuple[str, str]:
-    first = (await service.register(email, PASSWORD, "10.0.0.9")).token
+    first = (await signup(service, email)).token
     second = (await service.login(email, PASSWORD, "10.0.0.1", None)).token
     return first, second
 
@@ -307,24 +333,25 @@ async def test_a_crash_before_the_new_session_leaves_the_old_password_and_sessio
 async def test_registration_is_limited_to_ten_an_hour_per_ip(app_engine: AsyncEngine) -> None:
     clock = FrozenClock()
     service = accounts(app_engine, clock)
+    recovery = recovery_for(service)
     for _ in range(10):
-        await service.register(new_email(), PASSWORD, "10.0.0.1")
+        await recovery.register(new_email(), PASSWORD, PRIVACY_VERSION, "10.0.0.1")
     with pytest.raises(RateLimitedError) as limited:
-        await service.register(new_email(), PASSWORD, "10.0.0.1")
+        await recovery.register(new_email(), PASSWORD, PRIVACY_VERSION, "10.0.0.1")
     assert 0 < limited.value.retry_after_seconds <= 3600
-    assert (await service.register(new_email(), PASSWORD, "10.0.0.2")).user.email
+    await recovery.register(new_email(), PASSWORD, PRIVACY_VERSION, "10.0.0.2")
     clock.advance(timedelta(hours=1))
-    assert (await service.register(new_email(), PASSWORD, "10.0.0.1")).user.email
+    await recovery.register(new_email(), PASSWORD, PRIVACY_VERSION, "10.0.0.1")
 
 
 async def test_a_refused_registration_still_counts_towards_the_limit(api: Api) -> None:
     taken = new_email()
     await register(api, taken)
-    body = {"email": taken, "password": PASSWORD}
+    body = body_for(taken)
     statuses = [
         (await api.call("POST", "/v1/auth/register", json=body)).status_code for _ in range(9)
     ]
-    assert statuses == [409] * 9
+    assert statuses == [202] * 9
     limited = await api.call("POST", "/v1/auth/register", json=body | {"email": new_email()})
     assert limited.status_code == 429
     assert limited.json()["error"]["code"] == "rate_limited"

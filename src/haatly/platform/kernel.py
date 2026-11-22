@@ -11,6 +11,7 @@ from haatly.platform.app.ports import (
 from haatly.platform.app.scheduler import PeriodicTask
 from haatly.platform.domain.audit import AuditAction
 from haatly.platform.domain.clock import Clock
+from haatly.platform.domain.email import EmailMessage, EmailSender
 from haatly.platform.domain.events import NewEvent, OutboxEvent
 from haatly.platform.domain.jobs import Job, JsonObject, NewJob
 from haatly.platform.domain.pagination import (
@@ -32,6 +33,8 @@ __all__ = [
     "AuditAction",
     "Clock",
     "Cursor",
+    "EmailMessage",
+    "EmailSender",
     "EventConsumer",
     "IdSource",
     "InvalidCursorError",

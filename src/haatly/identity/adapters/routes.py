@@ -10,10 +10,15 @@ from haatly.identity.app.accounts import (
     InvalidCredentialsError,
     SignedIn,
 )
-from haatly.identity.app.ports import EmailTakenError
+from haatly.identity.app.recovery import (
+    ConsentRequiredError,
+    InvalidTokenError,
+    Recovery,
+)
 from haatly.identity.domain.model import (
     MAX_EMAIL_LENGTH,
     MAX_PASSWORD_LENGTH,
+    PRIVACY_VERSION,
     InvalidEmailError,
     Principal,
     User,
@@ -31,8 +36,32 @@ PasswordText = Annotated[
 
 
 class Registration(BaseModel):
-    model_config = examples({"email": "{new_email}", "password": "{password}"})
+    model_config = examples(
+        {"email": "{new_email}", "password": "{password}", "privacy_version": PRIVACY_VERSION}
+    )
     email: EmailText
+    password: PasswordText
+    privacy_version: Annotated[str, NulStripped, bounded(40), NonBlank]
+
+
+class TokenIn(BaseModel):
+    model_config = examples({"token": "not-a-real-token"})
+    token: Annotated[str, NulStripped, bounded(200), NonBlank]
+
+
+class ResetRequest(BaseModel):
+    model_config = examples({"email": "{email}"})
+    email: EmailText
+
+
+class ResetConfirm(BaseModel):
+    model_config = examples({"token": "not-a-real-token", "new_password": "{new_password}"})
+    token: Annotated[str, NulStripped, bounded(200), NonBlank]
+    new_password: PasswordText
+
+
+class Deletion(BaseModel):
+    model_config = examples({"password": "{password}"})
     password: PasswordText
 
 
@@ -108,17 +137,54 @@ INVALID_INPUT = (InvalidEmailError, WeakPasswordError)
 router = APIRouter()
 
 
-@router.post("/auth/register", status_code=status.HTTP_201_CREATED)
-async def register(
-    body: Registration, request: Request, response: Response, accounts: AccountsDep
-) -> UserOut:
+def recovery_of(request: Request) -> Recovery:
+    recovery: Recovery = request.app.state.recovery
+    return recovery
+
+
+RecoveryDep = Annotated[Recovery, Depends(recovery_of)]
+CHECK_EMAIL = {"status": "check_your_email"}
+BAD_TOKEN = ApiError(404, "invalid_token", "this link is not valid any more")
+
+
+@router.post("/auth/register", status_code=status.HTTP_202_ACCEPTED)
+async def register(body: Registration, request: Request, recovery: RecoveryDep) -> dict[str, str]:
     try:
-        result = await accounts.register(body.email, body.password, client_ip(request))
-        return signed_in(response, result)
+        await recovery.register(body.email, body.password, body.privacy_version, client_ip(request))
     except INVALID_INPUT as error:
         raise ApiError(422, "validation_error", "email or password is not acceptable") from error
-    except EmailTakenError as error:
-        raise ApiError(409, "email_taken", "that email is already registered") from error
+    except ConsentRequiredError as error:
+        raise ApiError(422, "consent_required", "accept the current privacy notice") from error
+    return CHECK_EMAIL
+
+
+@router.post("/auth/verify", status_code=status.HTTP_204_NO_CONTENT)
+async def verify_email(body: TokenIn, recovery: RecoveryDep) -> None:
+    try:
+        await recovery.verify(body.token)
+    except InvalidTokenError as error:
+        raise BAD_TOKEN from error
+
+
+@router.post("/auth/password-reset", status_code=status.HTTP_202_ACCEPTED)
+async def request_reset(
+    body: ResetRequest, request: Request, recovery: RecoveryDep
+) -> dict[str, str]:
+    try:
+        await recovery.request_reset(body.email, client_ip(request))
+    except InvalidEmailError as error:
+        raise ApiError(422, "validation_error", "email is not acceptable") from error
+    return CHECK_EMAIL
+
+
+@router.post("/auth/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def confirm_reset(body: ResetConfirm, recovery: RecoveryDep) -> None:
+    try:
+        await recovery.reset(body.token, body.new_password)
+    except WeakPasswordError as error:
+        raise ApiError(422, "validation_error", "password is not acceptable") from error
+    except InvalidTokenError as error:
+        raise BAD_TOKEN from error
 
 
 @router.post("/auth/login")

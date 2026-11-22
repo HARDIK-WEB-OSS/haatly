@@ -91,3 +91,82 @@ needs Route activation on the Razorpay account and a linked account per store (o
 A failed payout returns the money to the seller's payable, and its orders count as unpaid again,
 so the next weekly sweep retries them (migration 0020). To retry sooner, fix the cause and run
 the sweep job.
+
+## Deploy to a server (production compose)
+
+Files: `compose.prod.yaml`, `docker/caddy/prod/Caddyfile`, `docker/postgres/Dockerfile` (PostGIS
+plus WAL-G v3.0.10, checksum-verified at build), `docker/seccomp/io-uring.json`, and
+`docker/prod.env.example`.
+
+1. On the VM (Linux, Docker Engine, `kernel.io_uring_disabled=0`), clone the repository at the
+   release commit.
+2. Copy `docker/prod.env.example` to `.env` and fill every value. Generate passwords with
+   `openssl rand -hex 24`. `HAATLY_PUBLIC_ORIGIN` is `https://<domain>`.
+   `TIGERBEETLE_DEVELOPMENT` stays empty in production (Direct IO, full batch size).
+3. Point the domain's A record at the VM; open ports 80 and 443 only.
+4. `docker compose -f compose.prod.yaml up -d --build`. Caddy obtains the certificate.
+5. Check: `curl https://<domain>/ready` answers `{"status":"ready"}`; `docker compose -f
+   compose.prod.yaml ps` shows `api` healthy and `worker` running.
+6. Make the first admin (see "Make a user an admin"), connecting to the production database.
+
+The API refuses to start in production without trusted proxies, strong secrets, Razorpay keys
+and a real email provider; read `docker compose logs api` if it exits.
+
+## Database migrations and downgrades (review finding L9)
+
+Every `downgrade()` drops the module's schema. Downgrades are for development and the migration
+round trip only. Production never runs `alembic downgrade`: a bad migration is fixed with a new
+forward migration.
+
+## Postgres backups with WAL-G
+
+- WAL is archived continuously: `archive_command = wal-g wal-push %p`, `archive_timeout = 60`.
+- Off-site storage is S3-compatible object storage (`WALG_S3_PREFIX`, `AWS_*`, `AWS_ENDPOINT`
+  for non-AWS providers). For a local drill, `WALG_FILE_PREFIX=/walg` writes to the `walg-local`
+  volume instead.
+- Take a base backup daily (host cron):
+
+  ```sh
+  docker compose -f compose.prod.yaml exec -T -u postgres postgres \
+    wal-g backup-push /var/lib/postgresql/data
+  ```
+
+- Keep 14 days: `wal-g delete retain FULL 14 --confirm` weekly.
+- Check: `wal-g backup-list` shows today's backup.
+
+## Point-in-time restore
+
+1. Stop the app: `docker compose -f compose.prod.yaml stop api worker`.
+2. Stop Postgres and move its volume aside (never delete it until the restore is verified).
+3. Start a Postgres container on an empty data directory, with the same WAL-G environment, and
+   run `wal-g backup-fetch /var/lib/postgresql/data LATEST` (or a named backup older than the
+   target time).
+4. In the data directory, create `recovery.signal` and append to `postgresql.auto.conf`:
+
+   ```
+   restore_command = 'wal-g wal-fetch %f %p'
+   recovery_target_time = '2026-11-22 10:15:00+00'
+   recovery_target_action = 'promote'
+   ```
+
+5. Start Postgres; wait for `database system is ready to accept connections` after
+   `recovery stopping before commit` in the log.
+6. Restored Postgres is now behind TigerBeetle. Run the ledger reconciler (it adopts transfers
+   whose intents exist and records the rest as drift, ADR 0009, ADR 0012) and the daily
+   reconciliation; investigate every exception before starting the app.
+7. Start `api` and `worker`.
+
+Measured locally on 2026-11-22: see `docs/build-log.md` (M7 staging).
+
+## TigerBeetle backup and restore
+
+TigerBeetle runs one replica (ADR 0012); its data file is `/data/0_0.tigerbeetle` in the
+`tigerbeetle-data` volume.
+
+- **Cold copy**, nightly: stop `api`, `worker` and `tigerbeetle`, copy the data file to off-site
+  storage with its SHA-256, start them again. A running replica's file is not a consistent copy.
+- **Rebuild from Postgres** after a lost or corrupt data file: format a new file, start the
+  replica, then mark every applied intent unverified (`UPDATE ledger.intents SET verified_at =
+  NULL WHERE status = 'applied'` as `haatly_ops`); the reconciler replays them with their
+  deterministic ids (ADR 0014). Check that `ledger.drift` stays empty and the daily
+  reconciliation reports no `ledger_mismatch`.

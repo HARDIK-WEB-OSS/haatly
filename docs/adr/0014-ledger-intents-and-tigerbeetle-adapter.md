@@ -117,6 +117,20 @@ A run is clean when there is no open drift and no mismatch. A dirty run logs a w
   `io_uring_enter`, `io_uring_register`). The smoke test proves the stack runs under it: the API
   is ready and the worker is still running.
 
+### The io_uring seccomp profile (M7, 2026-11-22)
+
+- `docker/seccomp/io-uring.json` is Docker's default profile, taken from
+  `https://raw.githubusercontent.com/moby/profiles/main/seccomp/default.json` on 2026-11-22, with
+  exactly `io_uring_setup`, `io_uring_enter` and `io_uring_register` added to its first
+  unconditional allow list. Nothing else differs.
+- The `tigerbeetle`, `api` and `worker` services and the test TigerBeetle container use it;
+  `seccomp:unconfined` is gone from the repository.
+- Evidence, 2026-11-22: a 0.17.9 replica under the profile reached `listening on`; the same
+  replica under Docker's default profile failed with `error(io): io_uring is not available`.
+  `./tasks.ps1 smoke` passed with the profile (`/ready` 200, body limits 413 and 422, worker
+  still running after 10 s), and `docker inspect` showed the custom profile on all three
+  containers.
+
 ### Row-level security (from 4237b7b)
 
 From M4 the ledger holds per-store and per-order data, and checkout records hold intents from a

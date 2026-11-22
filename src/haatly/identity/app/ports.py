@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Protocol, Self
 from uuid import UUID
 
-from haatly.identity.domain.model import Session, SessionHolder, User
+from haatly.identity.domain.model import EmailToken, Session, SessionHolder, TokenPurpose, User
 from haatly.platform.kernel import TenantContext, UnitOfWork
 
 
@@ -34,6 +34,10 @@ class UserRepository(Protocol):
 
     async def set_password_hash(self, user_id: UUID, password_hash: str, now: datetime) -> None: ...
 
+    async def mark_verified(self, user_id: UUID, now: datetime) -> None: ...
+
+    async def anonymise(self, user_id: UUID, replacement_hash: str, now: datetime) -> bool: ...
+
     async def set_admin(self, user_id: UUID, now: datetime) -> None: ...
 
     async def emails(self, user_ids: Sequence[UUID]) -> Mapping[UUID, str]: ...
@@ -51,12 +55,23 @@ class SessionRepository(Protocol):
     async def delete_for_user(self, user_id: UUID) -> None: ...
 
 
+class EmailTokenRepository(Protocol):
+    async def add(self, token: EmailToken) -> None: ...
+
+    async def claim(self, token_hash: str, purpose: TokenPurpose, now: datetime) -> UUID | None: ...
+
+    async def retire(self, user_id: UUID, purpose: TokenPurpose, now: datetime) -> None: ...
+
+
 class IdentityUnitOfWork(UnitOfWork, Protocol):
     @property
     def users(self) -> UserRepository: ...
 
     @property
     def sessions(self) -> SessionRepository: ...
+
+    @property
+    def email_tokens(self) -> EmailTokenRepository: ...
 
     async def __aenter__(self) -> Self: ...
 

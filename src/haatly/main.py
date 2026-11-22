@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -11,8 +12,10 @@ from haatly.identity.public import (
     Accounts,
     Argon2idHasher,
     PasswordHasher,
+    Recovery,
     SecretTokens,
     SqlIdentityUnitOfWorkFactory,
+    identity_pages_router,
     identity_router,
 )
 from haatly.inventory.public import inventory_router
@@ -35,6 +38,8 @@ from haatly.payments.public import (
 )
 from haatly.platform.public import (
     DbRole,
+    EmailSender,
+    EmailSettings,
     Environment,
     IdempotencyGate,
     OriginCheckMiddleware,
@@ -44,8 +49,10 @@ from haatly.platform.public import (
     SqlUnitOfWorkFactory,
     SystemClock,
     Uuid7Source,
+    configure_logging,
     create_engine,
     database_url,
+    email_sender,
     register_error_handlers,
 )
 from haatly.platform.public import router as platform_router
@@ -62,7 +69,9 @@ from haatly.stores.public import (
 API_PREFIX = "/v1"
 
 
-def attach_services(app: FastAPI, engine: AsyncEngine, hasher: PasswordHasher) -> None:
+def attach_services(
+    app: FastAPI, engine: AsyncEngine, hasher: PasswordHasher, sender: EmailSender, origin: str
+) -> None:
     clock = SystemClock()
     ids = Uuid7Source(clock)
     tokens = SecretTokens()
@@ -78,6 +87,16 @@ def attach_services(app: FastAPI, engine: AsyncEngine, hasher: PasswordHasher) -
     )
     app.state.catalog = Catalog(SqlCatalogUnitOfWorkFactory(engine), ids, clock)
     app.state.discovery = Discovery(SqlDiscoveryUnitOfWorkFactory(engine), clock)
+    app.state.recovery = Recovery(
+        SqlIdentityUnitOfWorkFactory(engine),
+        hasher,
+        tokens,
+        limiter,
+        sender,
+        ids,
+        clock,
+        origin,
+    )
 
 
 def attach_commerce(app: FastAPI, commerce: Commerce) -> None:
@@ -104,14 +123,22 @@ async def provider_for(
         yield opened
 
 
+@dataclass(frozen=True)
+class Adapters:
+    provider: PaymentProvider | None = None
+    email: EmailSender | None = None
+
+
 def create_app(
     settings: Settings | None = None,
     hasher: PasswordHasher | None = None,
     ledger: LedgerSettings | None = None,
     payments: PaymentSettings | None = None,
-    provider: PaymentProvider | None = None,
+    adapters: Adapters | None = None,
 ) -> FastAPI:
     resolved = settings or Settings()
+    if resolved.environment is Environment.PRODUCTION:
+        configure_logging()
     resolved_payments = payments or PaymentSettings()
     engine = create_engine(database_url(resolved, DbRole.APP))
 
@@ -121,7 +148,7 @@ def create_app(
             resolved_ledger = ledger or LedgerSettings()
             async with (
                 open_tigerbeetle(resolved_ledger) as gateway,
-                provider_for(resolved_payments, provider) as opened,
+                provider_for(resolved_payments, chosen.provider) as opened,
             ):
                 started.state.ledger = gateway
                 started.state.readiness_probes["ledger"] = gateway.is_reachable
@@ -144,7 +171,9 @@ def create_app(
     app.state.engine = engine
     app.state.readiness_probes = {}
     app.state.settings = resolved
-    attach_services(app, engine, hasher or Argon2idHasher())
+    chosen = adapters or Adapters()
+    sender = chosen.email or email_sender(EmailSettings())
+    attach_services(app, engine, hasher or Argon2idHasher(), sender, resolved.public_origin)
     register_error_handlers(app)
     app.add_middleware(
         OriginCheckMiddleware,
@@ -155,6 +184,7 @@ def create_app(
     if resolved.trusted_proxy_list:
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=resolved.trusted_proxy_list)
     app.include_router(platform_router)
+    app.include_router(identity_pages_router)
     app.include_router(checkout_page_router)
     versioned = (
         identity_router,

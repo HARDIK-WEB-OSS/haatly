@@ -67,6 +67,7 @@ SYNTAX_BY_NAME: dict[str, Syntax] = {
     ".gitattributes": HASH,
     ".dockerignore": HASH,
     ".env.example": HASH,
+    "prod.env.example": HASH,
     ".editorconfig": EDITORCONFIG,
     ".python-version": PLAIN,
 }
@@ -180,13 +181,42 @@ def file_violations(path: Path) -> list[Violation]:
     return [Violation(path, line, "comment") for line in text_comment_lines(text, syntax)]
 
 
+SKIPPED_DIRECTORIES = frozenset(
+    {
+        ".git",
+        ".venv",
+        "build",
+        "dist",
+        "htmlcov",
+        "node_modules",
+        "__pycache__",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".pytest_cache",
+        ".hypothesis",
+    }
+)
+
+
+def walked_files(root: Path) -> list[Path]:
+    found = []
+    for path in sorted(root.rglob("*")):
+        parents = path.relative_to(root).parts[:-1]
+        if path.is_file() and not SKIPPED_DIRECTORIES.intersection(parents):
+            found.append(path)
+    return found
+
+
 def tracked_files(root: Path) -> list[Path]:
-    listing = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],  # noqa: S607
-        cwd=root,
-        capture_output=True,
-        check=True,
-    )
+    try:
+        listing = subprocess.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],  # noqa: S607
+            cwd=root,
+            capture_output=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return walked_files(root)
     names = listing.stdout.decode("utf-8").split("\0")
     return [root / name for name in names if name and (root / name).is_file()]
 

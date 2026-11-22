@@ -37,7 +37,7 @@ services:
     image: ghcr.io/tigerbeetle/tigerbeetle:0.17.9
     restart: unless-stopped
     security_opt:
-      - seccomp:unconfined
+      - seccomp:./docker/seccomp/io-uring.json
     entrypoint: ["/bin/sh", "/opt/haatly/start-tigerbeetle.sh"]
     ports:
       - "127.0.0.1:13000:3000"
@@ -84,7 +84,7 @@ services:
       - "8000"
       - --no-proxy-headers
     security_opt:
-      - seccomp:unconfined
+      - seccomp:./docker/seccomp/io-uring.json
     networks:
       - default
       - edge
@@ -107,7 +107,7 @@ services:
     image: haatly:dev
     command: ["haatly-worker"]
     security_opt:
-      - seccomp:unconfined
+      - seccomp:./docker/seccomp/io-uring.json
     environment: *app-environment
     depends_on:
       migrate:

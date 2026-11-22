@@ -4,7 +4,6 @@ from datetime import timedelta
 from uuid import UUID
 
 from haatly.identity.app.ports import (
-    EmailTakenError,
     IdentityUnitOfWork,
     IdentityUnitOfWorkFactory,
     PasswordHasher,
@@ -17,7 +16,6 @@ from haatly.identity.domain.model import (
     SessionPolicy,
     User,
     check_password,
-    normalize_email,
 )
 from haatly.platform.kernel import (
     SYSTEM,
@@ -32,7 +30,6 @@ from haatly.platform.kernel import (
 
 LOGIN_PER_IP = RateLimitRule("login.ip", 50, timedelta(minutes=15))
 LOGIN_PER_EMAIL_AND_IP = RateLimitRule("login.email_ip", 10, timedelta(minutes=15))
-REGISTER_PER_IP = RateLimitRule("register.ip", 10, timedelta(hours=1))
 
 
 class InvalidCredentialsError(Exception):
@@ -65,18 +62,6 @@ class Accounts:
         now = self.clock.now()
         await uow.sessions.add(Session(self.ids.new_id(), user_id, hash_token(token), now, now))
         return token
-
-    async def register(self, raw_email: str, password: str, client_ip: str) -> SignedIn:
-        await self.limiter.enforce(REGISTER_PER_IP, client_ip)
-        email = normalize_email(raw_email)
-        password_hash = await self.hasher.hash(check_password(password))
-        user = User(self.ids.new_id(), email, password_hash, False, self.clock.now())
-        async with self.uow_factory(SYSTEM) as uow:
-            if await uow.users.by_email(email) is not None:
-                raise EmailTakenError
-            await uow.users.add(user)
-            token = await self.open_session(uow, user.id)
-        return SignedIn(user, token)
 
     async def check_rate(self, email: str, client_ip: str) -> None:
         await self.limiter.enforce(LOGIN_PER_IP, client_ip)

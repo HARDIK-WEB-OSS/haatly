@@ -117,3 +117,13 @@ def test_main_passes_on_clean_file(tmp_path: Path) -> None:
 def test_repository_has_no_comments() -> None:
     violations = checker.check(checker.tracked_files(REPO_ROOT))
     assert [violation.render() for violation in violations] == []
+
+
+def test_outside_a_git_checkout_the_tree_is_walked(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "app.py").write_text("x = 1  # sneaky\n", encoding="utf-8", newline="\n")
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "lib.py").write_text("# vendored\n", encoding="utf-8", newline="\n")
+    found = checker.tracked_files(tmp_path)
+    assert found == [tmp_path / "src" / "app.py"]
+    assert [v.path for v in checker.check(found)] == [tmp_path / "src" / "app.py"]

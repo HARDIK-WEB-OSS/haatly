@@ -1,6 +1,10 @@
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from haatly.identity.adapters.sql_identity import SqlSessionRepository, SqlUserRepository
+from haatly.identity.adapters.sql_identity import (
+    SqlEmailTokenRepository,
+    SqlSessionRepository,
+    SqlUserRepository,
+)
 from haatly.platform.public import SqlUnitOfWork, TenantContext
 
 
@@ -12,6 +16,10 @@ class SqlIdentityUnitOfWork(SqlUnitOfWork):
     @property
     def sessions(self) -> SqlSessionRepository:
         return SqlSessionRepository(self.connection)
+
+    @property
+    def email_tokens(self) -> SqlEmailTokenRepository:
+        return SqlEmailTokenRepository(self.connection)
 
 
 class SqlIdentityUnitOfWorkFactory:

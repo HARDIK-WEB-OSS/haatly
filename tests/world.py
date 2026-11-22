@@ -105,7 +105,7 @@ class Seeder:
     async def user(self, name: str, *, admin: bool = False) -> Actor:
         now = self.clock.now()
         email = f"{unique(name)}@example.test"
-        user = User(self.ids.new_id(), email, self.password_hash, admin, now)
+        user = User(self.ids.new_id(), email, self.password_hash, admin, now, now)
         token = SecretTokens().new_token()
         async with self.identity(SYSTEM) as uow:
             await uow.users.add(user)

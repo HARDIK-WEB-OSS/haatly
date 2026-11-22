@@ -149,6 +149,7 @@ AdminContextDep = Annotated[TenantContext, Depends(require_admin)]
 NOT_FOUND = ApiError(status.HTTP_404_NOT_FOUND, "not_found", "store not found")
 
 router = APIRouter()
+SESSION_COOKIE_NAME = "haatly_session"
 
 
 @router.post("/stores", status_code=status.HTTP_201_CREATED)
@@ -159,6 +160,8 @@ async def create_store(
     response: Response,
     stores: StoresDep,
 ) -> StoreOut:
+    if not await request.app.state.recovery.is_verified(context.user_id):
+        raise ApiError(403, "email_not_verified", "confirm your email before opening a store")
     try:
         store = await stores.create(context, body.name, body.slug)
     except InvalidSlugError as error:
@@ -241,3 +244,23 @@ async def set_platform_fee(
     except StoreNotFoundError as error:
         raise NOT_FOUND from error
     return FeeOut(store_id=store_id, platform_fee_bps=bps)
+
+
+class DeletionIn(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra={"examples": [{"password": "{password}"}]}
+    )
+    password: str
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_account(
+    body: DeletionIn, context: UserContextDep, request: Request, response: Response
+) -> None:
+    if context.role is ActorRole.SELLER:
+        raise ApiError(409, "close_store_first", "a store owner cannot delete the account yet")
+    try:
+        await request.app.state.recovery.delete_account(context.user_id, body.password)
+    except PermissionError as error:
+        raise ApiError(403, "wrong_password", "the password is not right") from error
+    response.delete_cookie(SESSION_COOKIE_NAME, path="/")

@@ -2,14 +2,14 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, select, update
+from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from haatly.identity.adapters.tables import sessions, users
+from haatly.identity.adapters.tables import email_tokens, sessions, users
 from haatly.identity.app.ports import EmailTakenError
-from haatly.identity.domain.model import Session, SessionHolder, User
+from haatly.identity.domain.model import EmailToken, Session, SessionHolder, TokenPurpose, User
 from haatly.platform.public import is_unique_violation
 
 USER_COLUMNS = (
@@ -18,6 +18,9 @@ USER_COLUMNS = (
     users.c.password_hash,
     users.c.is_admin,
     users.c.created_at,
+    users.c.email_verified_at,
+    users.c.consent_version,
+    users.c.consent_at,
 )
 
 
@@ -33,6 +36,9 @@ class SqlUserRepository:
             is_admin=user.is_admin,
             created_at=user.created_at,
             updated_at=user.created_at,
+            email_verified_at=user.email_verified_at,
+            consent_version=user.consent_version,
+            consent_at=user.consent_at,
         )
         try:
             async with self.connection.begin_nested():
@@ -58,6 +64,19 @@ class SqlUserRepository:
             .where(users.c.id == user_id)
             .values(password_hash=password_hash, updated_at=now)
         )
+
+    async def mark_verified(self, user_id: UUID, now: datetime) -> None:
+        await self.connection.execute(
+            update(users)
+            .where(users.c.id == user_id, users.c.email_verified_at.is_(None))
+            .values(email_verified_at=now, updated_at=now)
+        )
+
+    async def anonymise(self, user_id: UUID, replacement_hash: str, now: datetime) -> bool:
+        changed = await self.connection.scalar(
+            select(func.identity.anonymise_user(user_id, replacement_hash, now))
+        )
+        return bool(changed)
 
     async def set_admin(self, user_id: UUID, now: datetime) -> None:
         await self.connection.execute(
@@ -112,3 +131,46 @@ class SqlSessionRepository:
 
     async def delete_for_user(self, user_id: UUID) -> None:
         await self.connection.execute(delete(sessions).where(sessions.c.user_id == user_id))
+
+
+class SqlEmailTokenRepository:
+    def __init__(self, connection: AsyncConnection) -> None:
+        self.connection = connection
+
+    async def add(self, token: EmailToken) -> None:
+        await self.connection.execute(
+            insert(email_tokens).values(
+                id=token.id,
+                user_id=token.user_id,
+                purpose=token.purpose.value,
+                token_hash=token.token_hash,
+                expires_at=token.expires_at,
+                created_at=token.created_at,
+            )
+        )
+
+    async def claim(self, token_hash: str, purpose: TokenPurpose, now: datetime) -> UUID | None:
+        statement = (
+            update(email_tokens)
+            .where(
+                email_tokens.c.token_hash == token_hash,
+                email_tokens.c.purpose == purpose.value,
+                email_tokens.c.used_at.is_(None),
+                email_tokens.c.expires_at > now,
+            )
+            .values(used_at=now)
+            .returning(email_tokens.c.user_id)
+        )
+        user_id = (await self.connection.execute(statement)).scalar_one_or_none()
+        return None if user_id is None else UUID(str(user_id))
+
+    async def retire(self, user_id: UUID, purpose: TokenPurpose, now: datetime) -> None:
+        await self.connection.execute(
+            update(email_tokens)
+            .where(
+                email_tokens.c.user_id == user_id,
+                email_tokens.c.purpose == purpose.value,
+                email_tokens.c.used_at.is_(None),
+            )
+            .values(used_at=now)
+        )

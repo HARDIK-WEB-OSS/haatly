@@ -14,11 +14,12 @@ from testcontainers.core.wait_strategies import ExecWaitStrategy, LogMessageWait
 
 from haatly.identity.public import Argon2idHasher
 from haatly.ledger.public import LedgerSettings
-from haatly.main import create_app
+from haatly.main import Adapters, create_app
 from haatly.payments.public import FakeRazorpay, PaymentSettings, ProviderKind
 from haatly.platform.public import (
     DbRole,
     Environment,
+    MemoryEmailSender,
     Settings,
     SqlUnitOfWorkFactory,
     create_engine,
@@ -31,6 +32,7 @@ POSTGRES_IMAGE = "postgis/postgis:16-3.5"
 ROLES_SCRIPT = REPO_ROOT / "docker" / "postgres" / "initdb" / "01-roles.sql"
 TIGERBEETLE_IMAGE = "ghcr.io/tigerbeetle/tigerbeetle:0.17.9"
 START_SCRIPT = REPO_ROOT / "docker" / "tigerbeetle" / "start-tigerbeetle.sh"
+SECCOMP_PROFILE = REPO_ROOT / "docker" / "seccomp" / "io-uring.json"
 CONTAINER_SCRIPT = "/opt/haatly/start-tigerbeetle.sh"
 TEST_DATABASE = "haatly_test"
 TEST_PASSWORDS = {
@@ -75,6 +77,7 @@ TRUNCATED_TABLES = (
     "membership.invitations",
     "membership.memberships",
     "stores.stores",
+    "identity.email_tokens",
     "identity.sessions",
     "identity.users",
     "platform.audit_log",
@@ -190,7 +193,10 @@ async def api(
     payment_settings: PaymentSettings,
 ) -> AsyncIterator[Api]:
     app = create_app(
-        migrated, ledger=ledger_settings, payments=payment_settings, provider=FakeRazorpay()
+        migrated,
+        ledger=ledger_settings,
+        payments=payment_settings,
+        adapters=Adapters(provider=FakeRazorpay(), email=MemoryEmailSender()),
     )
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with (
@@ -213,7 +219,7 @@ def tigerbeetle_container() -> Iterator[DockerContainer]:
         .with_volume_mapping(str(START_SCRIPT), CONTAINER_SCRIPT)
         .with_kwargs(
             entrypoint=["/bin/sh", CONTAINER_SCRIPT],
-            security_opt=["seccomp=unconfined"],
+            security_opt=[f"seccomp={SECCOMP_PROFILE.read_text(encoding='utf-8')}"],
         )
         .waiting_for(LogMessageWaitStrategy("listening on"))
     )
