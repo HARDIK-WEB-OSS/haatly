@@ -1,6 +1,6 @@
 # 0019 Ordering and checkout
 
-- Status: Accepted
+- Status: Implemented (8f32497). The keyset pages of the four M2 and M3 lists are Accepted, still to land in M4.
 - Date: 2026-11-21
 
 ## Context

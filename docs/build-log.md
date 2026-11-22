@@ -41,3 +41,61 @@ Each entry: date, what was done, commits, exit numbers, what is next. A new sess
   latency guard above); total coverage 98.24%; lint, mypy, migration round trip green.
 - Fix (b): not achievable with TigerBeetle 0.17.9 flags, evidence in ADR 0014.
 - Next: ordering and payments (ADR 0019, ADR 0020), staged and being moved into the repo.
+
+## 2026-11-21: M4 step 2–3 (ordering and payments): red run
+
+Money-path tests were copied in before any implementation and run:
+`pytest tests/ordering tests/payments tests/platform/domain/test_pagination.py` →
+`ModuleNotFoundError: No module named 'haatly.payments'` (payments conftest);
+`pytest tests/ordering tests/platform/domain/test_pagination.py` → 2 collection errors,
+`cannot import name 'Cursor' from 'haatly.platform.public'` and no `haatly.ordering`.
+
+## 2026-11-22: ordering and payments built, gate interrupted (uncommitted)
+
+State in the working tree, not committed (rule 10: the full gate has not passed yet):
+
+- Ordering (ADR 0019), payments with Razorpay port, httpx adapter, fake, webhook inbox, worker,
+  refunds, poll job, checkout page (ADR 0020), admin dead jobs and dead letters (migration 0017,
+  revive through a SECURITY DEFINER function), migrations 0014–0017, `haatly.services` shared
+  wiring, keyset `Cursor`/`Page` in platform, leak suite extended to orders, payments and the
+  signed webhook.
+- Targeted runs that passed in this session:
+  - `tests/payments/integration/test_checkout.py`: 12 passed, including the exit tests:
+    50 parallel buyers on stock 1 → exactly 1 x 201 and 49 x 409 `out_of_stock`, 1 order live
+    or paid, 49 cancelled `out_of_stock`; 20 webhook replays → 1 `paid` transition, 1 capture
+    movement; 5 bad-signature variants → 401 with 0 inbox rows and 0 jobs.
+  - `tests/payments/integration/test_lifecycle.py`: 13 passed (late capture after expiry →
+    automatic full refund → `refunded`; wrong amount → refunded; limits 3 live orders and
+    10 units per variant → 409 `limit_reached`, 11 units → 422; hidden price → 404; a job
+    carrying another tenant's context changes nothing).
+  - `tests/payments/integration/test_edges.py` + `tests/platform/integration/test_jobs.py`:
+    30 passed. Domain and adapter tests: 247 passed.
+  - lint (comments, ruff, format, 29 import contracts) and `mypy --strict` clean.
+- Full `./tasks.ps1 check` run 3: lint, mypy and migration round trip passed; pytest collected
+  682 tests and had passed everything up to `tests/payments/integration/test_edges.py` (62%)
+  when Claude Code stopped it because the machine was critically low on memory (1.1 GB free).
+  The leak suite, price scan and coverage gates have NOT run on this code yet.
+- Next: rerun `./tasks.ps1 check` with more free memory, fix whatever the leak suite and the
+  100% payments coverage gate report, then commit ordering+payments, then L1, L3, L8, keyset
+  pagination of the four M2/M3 lists, and the admin platform-fee route (scripts prepared in the
+  session scratchpad are not in the repo; redo from ADR 0015's "Corrections in M4" section).
+
+## 2026-11-22: ordering and payments committed (8f32497)
+
+- The owner asked to keep their other projects' containers running. Fix instead: the test
+  TigerBeetle data file left the tmpfs (1.1 GB of RAM); the replica now uses 1.45 GiB instead of
+  2.5 GiB. The start script creates `/data` itself, which the tmpfs used to provide. Cost: the
+  suite is slower (full check 75 min, payments tests 25 min, against about 25 and 3 before).
+- Full check run 5 (before the last fixes): lint, mypy, migration round trip green; 682 tests,
+  681 passed, including the RLS leak suite and price scan with the new routes (0 leaks), total
+  coverage 97.51%. The one failure was `test_worker_runs_until_stopped`, which counted one
+  periodic task; there are three now, and the test names it.
+- Strict coverage then showed payments at 951/957 lines, 106/114 branches. Unreachable branches
+  were removed (inbox insert now `ON CONFLICT DO NOTHING`, capture outcome mapped by a table,
+  one refund-completion condition) and five tests added. Rerun of `tests/payments` and the
+  entrypoint tests: 109 passed; `check_package_coverage` reports payments complete.
+- M4 exit numbers (from run 5 and the targeted runs): 50 parallel buyers on stock 1 → 1 x 201,
+  49 x 409; 20 replays → 1 state change; 5 bad signatures → 401, 0 rows; late capture →
+  automatic refund; hold limits enforced; leak suite and price scan 0 leaks.
+- Next: L1, L3, L8, keyset pages of the four older lists, the admin platform-fee route, then the
+  M4-closing full check.

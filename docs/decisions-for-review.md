@@ -18,3 +18,14 @@ why; where it is recorded.
 4. Webhook and API fixtures are written from Razorpay's documented shapes, not captured; the
    alternative (captured test-mode traffic) needs keys and a tunnel, an owner task; why: the
    adapters must be tested now; [ADR 0020](adr/0020-payments-razorpay-and-webhooks.md).
+5. Revive dead jobs through a `SECURITY DEFINER` function instead of an admin `UPDATE` policy;
+   alternative: let admins read queued jobs; why: queued payloads carry tenant ids, and Postgres
+   checks updated rows against read policies; [ADR 0020](adr/0020-payments-razorpay-and-webhooks.md).
+6. A provider order that does not match the payment (amount or receipt) is left to the retry job,
+   which ends dead and visible in the admin view; alternative: fail the checkout with 500 after
+   the order committed; why: the order and hold are already committed and the buyer must not see
+   a server error for a provider fault; ADR 0020.
+7. The test TigerBeetle data file moves from a tmpfs to the container's disk layer; alternative:
+   stop other projects' containers (the owner needs them running); why: the tmpfs held 1.1 GB in
+   RAM and a full check was killed for low memory;
+   [ADR 0014](adr/0014-ledger-intents-and-tigerbeetle-adapter.md).

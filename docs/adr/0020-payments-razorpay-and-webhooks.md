@@ -1,6 +1,6 @@
 # 0020 Payments: Razorpay, webhooks and refunds
 
-- Status: Accepted
+- Status: Implemented (8f32497). The live test-mode run is an owner task.
 - Date: 2026-11-21
 
 ## Context
