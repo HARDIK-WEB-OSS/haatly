@@ -236,3 +236,22 @@ async def test_pruning_removes_only_what_is_past_retention(
         app_engine, "SELECT count(*) FROM platform.rate_limit_counters WHERE key = 'old'"
     )
     assert counters == 0
+
+
+async def test_the_seller_statement_shows_ready_and_paid_out_money(
+    api: Api, seeder: Seeder, commerce: Commerce, driver: Driver
+) -> None:
+    shop = await completed_order(api, seeder, commerce, driver)
+    assert shop.owner.user_id is not None
+    before = (await api.call("GET", "/v1/seller/payouts", token=shop.owner.token)).json()
+    assert before["ready_orders"] == 1
+    assert before["ready_paise"] > 0
+    assert before["payouts"] == []
+    context = TenantContext(ActorRole.SELLER, shop.owner.user_id, shop.store.id)
+    await commerce.payouts.pay(context, shop.store.id)
+    after = (await api.call("GET", "/v1/seller/payouts", token=shop.owner.token)).json()
+    assert (after["ready_paise"], after["ready_orders"]) == (0, 0)
+    assert after["paid_out_paise"] == before["ready_paise"]
+    assert [(p["status"], p["orders"]) for p in after["payouts"]] == [("paid", 1)]
+    buyer = await seeder.user("buyer")
+    assert (await api.call("GET", "/v1/seller/payouts", token=buyer.token)).status_code == 404

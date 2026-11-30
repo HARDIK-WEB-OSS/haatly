@@ -1,0 +1,11 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Add a product{% endblock %}
+{% block panel %}
+{{ ui.section_title("Add a product", "Save the details first; then add sizes, prices, stock and photos.") }}
+{{ ui.error(error) }}
+<form method="post" action="/seller/products/new" class="card mt-4 space-y-4 p-4">
+  {% include "seller/_product_fields.html" %}
+  <button class="btn-primary">Save and continue</button>
+</form>
+{% endblock %}

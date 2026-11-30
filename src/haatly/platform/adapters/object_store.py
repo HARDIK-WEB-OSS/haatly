@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Self
 from urllib.parse import quote
+from xml.etree import ElementTree
 
 import httpx
 from pydantic import SecretStr, model_validator
@@ -82,6 +83,22 @@ def hmac_sha256(key: bytes, message: str) -> bytes:
 
 
 @dataclass(frozen=True)
+class Unsigned:
+    method: str
+    host: str
+    path: str
+    payload_hash: str
+    query: str = ""
+
+
+def canonical_query(params: dict[str, str]) -> str:
+    return "&".join(
+        f"{quote(key, safe='-_.~')}={quote(value, safe='-_.~')}"
+        for key, value in sorted(params.items())
+    )
+
+
+@dataclass(frozen=True)
 class SigV4:
     access_key: str
     secret_key: str
@@ -93,18 +110,17 @@ class SigV4:
             key = hmac_sha256(key, part)
         return key
 
-    def headers(
-        self, method: str, host: str, path: str, payload_hash: str, now: datetime
-    ) -> dict[str, str]:
+    def headers(self, request: "Unsigned", now: datetime) -> dict[str, str]:
         stamp = now.strftime("%Y%m%dT%H%M%SZ")
         day = stamp[:8]
         signed = "host;x-amz-content-sha256;x-amz-date"
+        payload_hash = request.payload_hash
         canonical = "\n".join(
             (
-                method,
-                path,
-                "",
-                f"host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{stamp}\n",
+                request.method,
+                request.path,
+                request.query,
+                f"host:{request.host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{stamp}\n",
                 signed,
                 payload_hash,
             )
@@ -138,16 +154,48 @@ class S3ObjectStore:
     async def send(
         self, method: str, key: str, data: bytes = b"", content_type: str | None = None
     ) -> httpx.Response:
+        return await self.signed(method, key, data, content_type, {})
+
+    async def signed(
+        self,
+        method: str,
+        key: str,
+        data: bytes,
+        content_type: str | None,
+        params: dict[str, str],
+    ) -> httpx.Response:
         path = self.path(key)
         payload_hash = hashlib.sha256(data).hexdigest() if data else EMPTY_SHA256
         host = self.client.base_url.netloc.decode("ascii")
-        headers = self.signer.headers(method, host, path, payload_hash, datetime.now(UTC))
+        query = canonical_query(params)
+        unsigned = Unsigned(method, host, path, payload_hash, query)
+        headers = self.signer.headers(unsigned, datetime.now(UTC))
         if content_type is not None:
             headers["Content-Type"] = content_type
+        url = f"{path}?{query}" if query else path
         try:
-            return await self.client.request(method, path, content=data, headers=headers)
+            return await self.client.request(method, url, content=data, headers=headers)
         except httpx.HTTPError as error:
             raise ObjectStoreError(type(error).__name__) from error
+
+    async def keys(self, prefix: str) -> list[str]:
+        found: list[str] = []
+        token = ""
+        while True:
+            params = {"list-type": "2", "prefix": prefix}
+            if token:
+                params["continuation-token"] = token
+            response = await self.signed("GET", "", b"", None, params)
+            if response.status_code != httpx.codes.OK:
+                raise ObjectStoreError(f"list_{response.status_code}")
+            page = ElementTree.fromstring(response.content)  # noqa: S314
+            found += [node.text or "" for node in page.iter() if node.tag.endswith("}Key")]
+            next_token = next(
+                (n.text for n in page.iter() if n.tag.endswith("}NextContinuationToken")), None
+            )
+            if not next_token:
+                return found
+            token = next_token
 
     async def ensure_bucket(self) -> None:
         response = await self.send("PUT", "")

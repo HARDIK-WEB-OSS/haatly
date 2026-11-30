@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Payment{% endblock %}
+{% block main %}
+{{ ui.section_title("Payment", "Pay each store's order. Unpaid orders are released after 10 minutes.") }}
+{% if not orders %}
+{{ ui.empty("No orders to pay", "Your orders may have been paid or released already.", "/orders", "See your orders") }}
+{% endif %}
+<ul class="space-y-4">
+  {% for entry in orders %}
+  {% set order = entry.order %}
+  {% set payment = entry.payment %}
+  <li class="card flex flex-wrap items-center justify-between gap-4 p-4" data-pay-order="{{ order.id }}" data-amount="{{ order.total_paise }}"{% if payment and payment.provider_order_id %} data-provider-order="{{ payment.provider_order_id }}" data-key="{{ payment.key_id }}"{% endif %}>
+    <div class="text-sm">
+      <p class="font-bold">Order {{ order.id[:8] }}</p>
+      <p>{{ order.lines | length }} item(s) · <strong>{{ order.total_paise | rupees }}</strong></p>
+      <p class="mt-1">{{ ui.status_badge(order.status) }}</p>
+      <p class="mt-1 text-gray-700" role="status" aria-live="polite" data-pay-status></p>
+    </div>
+    {% if order.status == "pending_payment" %}
+    {% if simulated %}
+    <form method="post" action="/pay/simulate/{{ order.id }}">{{ ui.hidden_key(form_key) }}<button class="btn-primary">Pay {{ order.total_paise | rupees }} (test)</button></form>
+    {% else %}
+    <button type="button" class="btn-primary" data-pay-button disabled>Pay {{ order.total_paise | rupees }}</button>
+    {% endif %}
+    {% else %}
+    <a href="/orders/{{ order.id }}" class="btn-outline">View order</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% if orders and not simulated %}
+<script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
+<script src="/static/pay.js" defer></script>
+{% endif %}
+{% endblock %}

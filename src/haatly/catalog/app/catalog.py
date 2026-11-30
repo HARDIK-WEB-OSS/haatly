@@ -3,17 +3,20 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from haatly.catalog.app.ports import CatalogUnitOfWork, CatalogUnitOfWorkFactory
+from haatly.catalog.domain.browse import MAX_BROWSE_PAGE, BrowsePage, BrowseQuery
 from haatly.catalog.domain.model import (
     Product,
     ProductChanges,
+    ProductDraft,
     ProductStatus,
-    ProductVisibility,
     SellerProduct,
     ShopProduct,
     ShopProductDetail,
     Variant,
     VariantChanges,
+    VariantDraft,
     VariantStatus,
+    check_attributes,
     check_price,
 )
 from haatly.platform.kernel import ActorRole, Clock, IdSource, TenantContext
@@ -44,17 +47,18 @@ class Catalog:
     ids: IdSource
     clock: Clock
 
-    async def create_product(
-        self, context: TenantContext, title: str, description: str, visibility: ProductVisibility
-    ) -> Product:
+    async def create_product(self, context: TenantContext, draft: ProductDraft) -> Product:
+        check_attributes(draft.category, draft.fabric, None, None)
         product = Product(
             self.ids.new_id(),
             require_store(context),
-            title,
-            description,
-            visibility,
+            draft.title,
+            draft.description,
+            draft.visibility,
             ProductStatus.DRAFT,
             self.clock.now(),
+            draft.category,
+            draft.fabric,
         )
         async with self.uow_factory(context) as uow:
             await uow.products.add(product)
@@ -64,6 +68,7 @@ class Catalog:
         self, context: TenantContext, product_id: UUID, changes: ProductChanges
     ) -> Product:
         require_store(context)
+        check_attributes(changes.category, changes.fabric, None, None)
         async with self.uow_factory(context) as uow:
             updated = await uow.products.update(product_id, changes, self.clock.now())
         if updated is None:
@@ -71,17 +76,20 @@ class Catalog:
         return updated
 
     async def add_variant(
-        self, context: TenantContext, product_id: UUID, label: str, price_paise: int
+        self, context: TenantContext, product_id: UUID, draft: VariantDraft
     ) -> Variant:
         store_id = require_store(context)
+        check_attributes(None, None, draft.size, draft.colour)
         variant = Variant(
             self.ids.new_id(),
             store_id,
             product_id,
-            label,
+            draft.label,
             VariantStatus.ACTIVE,
-            check_price(price_paise),
+            check_price(draft.price_paise),
             self.clock.now(),
+            draft.size,
+            draft.colour,
         )
         async with self.uow_factory(context) as uow:
             await own_product(uow, store_id, product_id)
@@ -94,6 +102,7 @@ class Catalog:
         require_store(context)
         if changes.price_paise is not None:
             check_price(changes.price_paise)
+        check_attributes(None, None, changes.size, changes.colour)
         async with self.uow_factory(context) as uow:
             updated = await uow.variants.update(variant_id, changes, self.clock.now())
         if updated is None:
@@ -125,6 +134,15 @@ class Catalog:
     ) -> Sequence[ShopProduct]:
         async with self.uow_factory(context) as uow:
             return await uow.storefront.products(store_id, text, MAX_LISTING)
+
+    async def browse(self, context: TenantContext, query: BrowseQuery) -> BrowsePage:
+        limit = max(1, min(query.limit, MAX_BROWSE_PAGE))
+        async with self.uow_factory(context) as uow:
+            found = await uow.storefront.browse(query, limit + 1)
+        items = tuple(found[:limit])
+        more = len(found) > limit and bool(items)
+        after = items[-1].cursor(query.effective_sort).encode() if more else None
+        return BrowsePage(items, after)
 
     async def storefront_product(
         self, context: TenantContext, store_id: UUID, product_id: UUID

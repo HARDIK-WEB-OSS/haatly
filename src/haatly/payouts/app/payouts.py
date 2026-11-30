@@ -9,6 +9,7 @@ from haatly.payments.kernel import PaymentStatus, RefundStatus
 from haatly.payouts.app.ports import (
     Payout,
     PayoutGateway,
+    PayoutStatement,
     PayoutsUnitOfWork,
     PayoutsUnitOfWorkFactory,
     ProviderPayout,
@@ -41,8 +42,15 @@ PAID = "paid"
 FAILED = "failed"
 
 
+STATEMENT_ROWS = 50
+
+
 def payout_task(every: timedelta) -> PeriodicTask:
     return PeriodicTask(name=PAYOUT_SWEEP_JOB, every=every, kind=PAYOUT_SWEEP_JOB)
+
+
+class NotASellerError(PermissionError):
+    pass
 
 
 async def earnings_of(uow: PayoutsUnitOfWork, store_id: UUID) -> list[OrderEarning]:
@@ -71,6 +79,16 @@ class Payouts:
     ids: IdSource
     clock: Clock
     backstop: timedelta = timedelta(seconds=30)
+
+    async def statement(self, context: TenantContext) -> PayoutStatement:
+        if context.role is not ActorRole.SELLER or context.store_id is None:
+            raise NotASellerError
+        async with self.uow_factory(context) as uow:
+            earnings = await earnings_of(uow, context.store_id)
+            held = await uow.payouts.held_for_store(context.store_id)
+            recent = await uow.payouts.for_store(context.store_id, STATEMENT_ROWS)
+        ready = sum(earning.amount_paise for earning in earnings)
+        return PayoutStatement(ready, len(earnings), held, tuple(recent))
 
     async def sweep(self, _: Job) -> None:
         day = self.clock.now().date().isoformat()

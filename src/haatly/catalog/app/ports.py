@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Protocol, Self
 from uuid import UUID
 
+from haatly.catalog.domain.browse import BrowseItem, BrowseQuery
 from haatly.catalog.domain.images import ImageStatus, PreparedImage, ProductImage
 from haatly.catalog.domain.model import (
     Product,
@@ -47,6 +48,8 @@ class StorefrontReader(Protocol):
     async def product(self, store_id: UUID, product_id: UUID) -> ShopProduct | None: ...
 
     async def variants(self, product_id: UUID) -> Sequence[ShopVariant]: ...
+
+    async def browse(self, query: BrowseQuery, limit: int) -> Sequence[BrowseItem]: ...
 
 
 class ImageRepository(Protocol):

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Privacy notice{% endblock %}
+{% block main %}
+<article class="mx-auto max-w-2xl space-y-4 text-sm leading-relaxed text-gray-800">
+  <h1 class="text-2xl font-bold text-ink">Privacy notice</h1>
+  <p>Version {{ version }}. This notice explains what Haatly keeps about you, why, and for how long, as the Digital Personal Data Protection Act, 2023 requires.</p>
+  <h2 class="pt-2 text-lg font-bold text-ink">What we keep and why</h2>
+  <ul class="list-disc space-y-1 pl-5">
+    <li>Your email address and a hash of your password, to let you sign in and to send you account and order email.</li>
+    <li>The addresses you save, your bag and your wishlist, so you can buy again quickly. They stay until you remove them or delete your account.</li>
+    <li>The delivery address and PIN code you give when you place an order, copied onto the order so the seller can deliver it.</li>
+    <li>Your orders, payments and refunds, to deliver what you bought and to meet accounting and tax duties.</li>
+    <li>Your store memberships. A seller sees the email address of each member of their store, so they can tell who asked to join and who was invited.</li>
+    <li>Product photos that sellers upload, stripped of camera and location data.</li>
+    <li>The products you viewed recently are kept only in your own browser, never on our servers.</li>
+  </ul>
+  <h2 class="pt-2 text-lg font-bold text-ink">Who else sees it</h2>
+  <ul class="list-disc space-y-1 pl-5">
+    <li>The store you buy from sees your order and delivery address.</li>
+    {% if visit.checkout %}
+    <li>Razorpay processes payments; we never see or store your card or bank details.</li>
+    {% endif %}
+    <li>Our email provider delivers account and order email.</li>
+  </ul>
+  <h2 class="pt-2 text-lg font-bold text-ink">How long we keep it</h2>
+  <ul class="list-disc space-y-1 pl-5">
+    <li>Sign-in sessions: until you sign out, 24 hours idle, or 14 days, whichever comes first.</li>
+    <li>Email links (verification and password reset): until used, or 24 hours and 30 minutes respectively.</li>
+    <li>Orders, payments, refunds and delivery addresses: 8 years after the order, for tax and accounting records, then deleted or anonymised.</li>
+    <li>The audit log of administrative actions: kept, without passwords or tokens.</li>
+  </ul>
+  <h2 class="pt-2 text-lg font-bold text-ink">Your rights</h2>
+  <p>Haatly is run by {{ visit.settings.operator_name }}. Write to <a class="link" href="mailto:{{ visit.settings.support_email }}">{{ visit.settings.support_email }}</a> with any question about your data, or to correct it.</p>
+  <p>You can delete your account at any time from your account settings. Deleting it signs you out everywhere, removes your saved addresses, bag and wishlist, and replaces your email address with an anonymous one; orders stay, without your email, for the period above.</p>
+</article>
+{% endblock %}

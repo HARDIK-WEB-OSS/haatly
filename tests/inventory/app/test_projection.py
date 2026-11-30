@@ -45,6 +45,9 @@ class FakeLevels:
     async def of_store(self, store_id: UUID) -> Sequence[StockLevel]:
         return []
 
+    async def states(self, variant_ids: Sequence[UUID]) -> Mapping[UUID, str]:
+        return {}
+
     async def on_hand_by_variant(self) -> Mapping[UUID, int]:
         return {}
 

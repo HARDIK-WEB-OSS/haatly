@@ -1,0 +1,23 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Seller dashboard{% endblock %}
+{% block panel %}
+{% if store.status == "pending" %}
+<p class="mb-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">Your store is waiting for approval. Add products now; buyers see them once it is approved and published.</p>
+{% endif %}
+<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  <a href="/seller/products" class="card p-4 hover:border-gray-500"><p class="text-sm text-gray-700">Products</p><p class="text-2xl font-bold">{{ products | length }}</p></a>
+  <a href="/seller/members" class="card p-4 hover:border-gray-500"><p class="text-sm text-gray-700">Join requests</p><p class="text-2xl font-bold">{{ pending | length }}</p></a>
+  {% if visit.checkout %}
+  <a href="/seller/orders?status=paid" class="card p-4 hover:border-gray-500"><p class="text-sm text-gray-700">Orders to ship</p><p class="text-2xl font-bold">{{ to_ship | length }}</p></a>
+  <a href="/seller/stock" class="card p-4 hover:border-gray-500"><p class="text-sm text-gray-700">Low stock</p><p class="text-2xl font-bold">{{ low | length }}</p></a>
+  {% if statement %}
+  <a href="/seller/payouts" class="card p-4 hover:border-gray-500 sm:col-span-2"><p class="text-sm text-gray-700">Ready for payout</p><p class="text-2xl font-bold">{{ statement.ready_paise | rupees }}</p><p class="text-xs text-gray-700">{{ statement.ready_orders }} completed order(s)</p></a>
+  {% endif %}
+  {% endif %}
+</div>
+<div class="mt-6 flex flex-wrap gap-3">
+  <a href="/seller/products/new" class="btn-primary">Add a product</a>
+  <a href="/seller/members" class="btn-outline">Invite members</a>
+</div>
+{% endblock %}

@@ -18,6 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
 
+from haatly.catalog.domain.model import CATEGORIES, COLOURS, FABRICS
 from haatly.platform.public import module_metadata
 from haatly.stores.public import stores_metadata
 
@@ -28,6 +29,10 @@ SEARCH_DOCUMENT = (
     "setweight(to_tsvector('simple'::regconfig, title), 'A') || "
     "setweight(to_tsvector('simple'::regconfig, description), 'B')"
 )
+
+
+def listed(values: tuple[str, ...]) -> str:
+    return "(" + ", ".join(f"'{value}'" for value in values) + ")"
 
 
 def timestamp(name: str) -> Column[datetime]:
@@ -44,12 +49,17 @@ products = Table(
     Column("visibility", Text, nullable=False),
     Column("status", Text, nullable=False),
     Column("search", TSVECTOR, Computed(SEARCH_DOCUMENT, persisted=True), nullable=True),
+    Column("category", Text, nullable=False, server_default="other"),
+    Column("fabric", Text, nullable=True),
     timestamp("created_at"),
     timestamp("updated_at"),
     UniqueConstraint("store_id", "id"),
     CheckConstraint("visibility IN ('public', 'members')", name="visibility_known"),
     CheckConstraint("status IN ('draft', 'active', 'archived')", name="status_known"),
+    CheckConstraint(f"category IN {listed(CATEGORIES)}", name="category_known"),
+    CheckConstraint(f"fabric IS NULL OR fabric IN {listed(FABRICS)}", name="fabric_known"),
     Index("ix_products_store_id_status", "store_id", "status"),
+    Index("ix_products_category_created", "category", "created_at"),
     Index("ix_products_search", "search", postgresql_using="gin"),
     Index(
         "ix_products_title_trgm",
@@ -96,9 +106,13 @@ variants = Table(
     Column("status", Text, nullable=False),
     timestamp("created_at"),
     timestamp("updated_at"),
+    Column("size", Text, nullable=True),
+    Column("colour", Text, nullable=True),
     UniqueConstraint("store_id", "id"),
     ForeignKeyConstraint(["store_id", "product_id"], [products.c.store_id, products.c.id]),
     CheckConstraint("status IN ('active', 'archived')", name="status_known"),
+    CheckConstraint(f"colour IS NULL OR colour IN {listed(COLOURS)}", name="colour_known"),
+    CheckConstraint("size IS NULL OR (length(size) BETWEEN 1 AND 20)", name="size_short"),
     Index("ix_variants_product_id", "product_id"),
 )
 
@@ -113,6 +127,8 @@ variant_prices = Table(
     CheckConstraint("price_paise > 0 AND price_paise <= 100000000000", name="price_in_range"),
 )
 
+directory = table("directory", column("id"), column("name"), column("slug"), schema="stores")
+
 storefront_products = table(
     "storefront_products",
     column("product_id"),
@@ -122,6 +138,8 @@ storefront_products = table(
     column("visibility"),
     column("search"),
     column("created_at"),
+    column("category"),
+    column("fabric"),
     schema=SCHEMA,
 )
 
@@ -133,8 +151,11 @@ storefront_variants = table(
     column("label"),
     column("price_paise"),
     column("created_at"),
+    column("size"),
+    column("colour"),
     schema=SCHEMA,
 )
+
 product_images = Table(
     "product_images",
     metadata,

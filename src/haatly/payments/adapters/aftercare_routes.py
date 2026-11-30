@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
 
 from haatly.ordering.public import InvalidTransitionError, NotAllowedToBuyError, OrderNotFoundError
 from haatly.payments.app.aftercare import (
@@ -22,6 +23,7 @@ from haatly.platform.public import (
     TenantContext,
     bounded,
     idempotent,
+    read_for,
 )
 from haatly.stores.public import SellerContextDep, UserContextDep
 
@@ -138,3 +140,30 @@ async def reject_return(request: Request, return_id: UUID, context: SellerContex
 @router.post("/seller/returns/{return_id}/receive")
 async def receive_return(request: Request, return_id: UUID, context: SellerContextDep) -> ReturnOut:
     return await decide(request, return_id, context, "receive")
+
+
+RETURNS_FOR_STORE = text("""
+SELECT id, order_id, status, reason
+FROM payments.returns
+WHERE store_id = :store
+ORDER BY created_at DESC, id DESC
+LIMIT 100
+""")
+RETURN_FOR_ORDER = text("""
+SELECT id, order_id, status, reason FROM payments.returns WHERE order_id = :order
+""")
+
+
+@router.get("/seller/returns")
+async def store_returns(request: Request, context: SellerContextDep) -> list[ReturnOut]:
+    rows = await read_for(request, context, RETURNS_FOR_STORE, {"store": context.store_id})
+    return [ReturnOut(id=r.id, order_id=r.order_id, status=r.status, reason=r.reason) for r in rows]
+
+
+@router.get("/orders/{order_id}/return")
+async def order_return(order_id: UUID, request: Request, context: UserContextDep) -> ReturnOut:
+    rows = await read_for(request, context, RETURN_FOR_ORDER, {"order": order_id})
+    if not rows:
+        raise ApiError(404, "not_found", "no return for this order")
+    row = rows[0]
+    return ReturnOut(id=row.id, order_id=row.order_id, status=row.status, reason=row.reason)

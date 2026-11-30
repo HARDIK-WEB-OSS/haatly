@@ -1,6 +1,5 @@
 from haatly.identity.adapters.make_admin import main as make_admin_main
 from haatly.identity.adapters.make_admin import make_admin
-from haatly.identity.adapters.pages_routes import router as identity_pages_router
 from haatly.identity.adapters.retention import prune_sessions
 from haatly.identity.adapters.routes import (
     SESSION_COOKIE,
@@ -65,7 +64,6 @@ __all__ = [
     "context_of",
     "hash_token",
     "identity_metadata",
-    "identity_pages_router",
     "identity_router",
     "make_admin",
     "make_admin_main",

@@ -319,24 +319,24 @@ async def test_checkout_answers_for_duplicate_lines_and_an_unknown_payment(
     assert missing.status_code == 404
 
 
-async def test_the_checkout_page_carries_its_policy(api: Api, seeder: Seeder) -> None:
+async def test_the_pay_page_shows_only_the_buyers_orders(api: Api, seeder: Seeder) -> None:
     shop, buyer = await shop_and_buyer(api, seeder)
     placed = (await check_out(api, buyer, checkout_body(shop), "k")).json()
-    page = await api.call("GET", f"/checkout/{placed['order']['id']}", token=buyer.token)
+    order_id = placed["order"]["id"]
+    page = await api.call("GET", f"/pay?order={order_id}", token=buyer.token)
     assert page.status_code == 200
-    assert placed["order"]["id"] in page.text
-    assert "500.00" in page.text
-    policy = page.headers["content-security-policy"]
-    assert "script-src 'self' https://checkout.razorpay.com" in policy
-    assert "frame-ancestors 'none'" in policy
+    assert f'data-pay-order="{order_id}"' in page.text
+    assert "\u20b9500" in page.text
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
     other = await seeder.user("other")
-    hidden = await api.call("GET", f"/checkout/{placed['order']['id']}", token=other.token)
-    assert hidden.status_code == 404
-    for name, kind in (("checkout.js", "javascript"), ("checkout.css", "css")):
+    hidden = await api.call("GET", f"/pay?order={order_id}", token=other.token)
+    assert order_id not in hidden.text
+    for name, kind in (("app.js", "javascript"), ("app.css", "css"), ("pay.js", "javascript")):
         static = await api.call("GET", f"/static/{name}")
         assert static.status_code == 200
         assert kind in static.headers["content-type"]
-    assert (await api.call("GET", "/static/secret.py")).status_code == 404
+    for bad in ("secret.py", "../main.py", "..%2F..%2Fmain.py", "icons/../app.js.map"):
+        assert (await api.call("GET", f"/static/{bad}")).status_code == 404
 
 
 async def test_admins_see_and_retry_dead_jobs_and_dead_letters(

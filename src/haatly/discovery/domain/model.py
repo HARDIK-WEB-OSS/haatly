@@ -50,6 +50,7 @@ class StoreLocation:
     store_id: UUID
     pin_code: str
     point: Point
+    delivery_radius_km: int = 10
 
 
 @dataclass(frozen=True)

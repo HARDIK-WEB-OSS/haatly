@@ -1,0 +1,9 @@
+<form method="post" action="/wishlist/toggle" hx-post="/wishlist/toggle" hx-target="this" hx-swap="outerHTML" hx-push-url="false">
+  <input type="hidden" name="product_id" value="{{ product_id }}">
+  <input type="hidden" name="wished" value="{{ '1' if wished else '0' }}">
+  <input type="hidden" name="next" value="/p/{{ product_id }}">
+  <button type="submit" class="btn-outline w-full" aria-pressed="{{ 'true' if wished else 'false' }}">
+    <svg aria-hidden="true" class="h-5 w-5" viewBox="0 0 24 24" fill="{{ 'currentColor' if wished else 'none' }}" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/></svg>
+    {{ "Wishlisted" if wished else "Wishlist" }}
+  </button>
+</form>

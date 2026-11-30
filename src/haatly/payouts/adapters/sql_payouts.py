@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from haatly.ordering.public import ordering_metadata
 from haatly.payments.public import SqlPaymentsUnitOfWork
-from haatly.payouts.app.ports import Payout
+from haatly.payouts.app.ports import Payout, PayoutRecord
 from haatly.payouts.domain.model import OrderEarning, PayoutStatus
 from haatly.platform.public import TenantContext, module_metadata
 from haatly.stores.public import stores_metadata
@@ -123,6 +123,29 @@ class SqlPayoutRepository:
     async def store_owner(self, store_id: UUID) -> UUID:
         owner = await self.connection.scalar(select(func.stores.owner_of(store_id)))
         return UUID(str(owner))
+
+    async def for_store(self, store_id: UUID, limit: int) -> Sequence[PayoutRecord]:
+        counted = (
+            select(func.count()).where(payout_items.c.payout_id == payouts.c.id).scalar_subquery()
+        )
+        rows = await self.connection.execute(
+            select(
+                payouts.c.id,
+                payouts.c.status,
+                payouts.c.amount_paise,
+                payouts.c.created_at,
+                counted.label("orders"),
+            )
+            .where(payouts.c.store_id == store_id)
+            .order_by(payouts.c.created_at.desc(), payouts.c.id.desc())
+            .limit(limit)
+        )
+        return [
+            PayoutRecord(
+                row.id, PayoutStatus(row.status), row.amount_paise, row.created_at, row.orders
+            )
+            for row in rows
+        ]
 
     async def held_for_store(self, store_id: UUID) -> int:
         total = await self.connection.scalar(

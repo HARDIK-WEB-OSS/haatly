@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ store.name }}{% endblock %}
+{% block main %}
+<section class="mb-8 rounded-xl bg-gradient-to-r from-brand-50 to-amber-50 p-6">
+  <h1 class="text-2xl font-extrabold text-ink">{{ store.name }}</h1>
+  <p class="mt-2 max-w-2xl whitespace-pre-line text-sm text-gray-800">{{ store.description }}</p>
+  <div class="mt-4">
+    {% if not me %}
+    <a href="/login?next=/s/{{ store.slug }}" class="btn-primary">Sign in to join</a>
+    {% elif membership and membership.status == "active" %}
+    <span class="badge bg-green-100 text-green-900">You are a member</span>
+    {% elif membership and membership.status == "pending" %}
+    <span class="badge bg-amber-100 text-amber-900">Request sent</span>
+    {% elif membership %}
+    <span class="badge bg-gray-200 text-gray-900">{{ membership.status | status }}</span>
+    {% else %}
+    <form method="post" action="/s/{{ store.slug }}/join">{{ ui.hidden_key(form_key) }}<button class="btn-primary">Ask to join</button></form>
+    <p class="mt-2 text-xs text-gray-700">Members see members-only products and prices.</p>
+    {% endif %}
+  </div>
+</section>
+{% if page["items"] %}
+<div class="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
+  {% for item in page["items"] %}{{ ui.product_card(item) }}{% endfor %}
+</div>
+{% else %}
+{{ ui.empty("No products yet", "This store has not published products you can see.") }}
+{% endif %}
+{% endblock %}

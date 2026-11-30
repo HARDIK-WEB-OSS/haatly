@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Confirm your email{% endblock %}
+{% block main %}
+<div class="mx-auto max-w-sm">
+  {{ ui.section_title("Confirm your email") }}
+  {% if result == "verified" %}
+  <p role="status" class="rounded-md bg-green-50 px-4 py-3 text-sm font-medium text-green-900">Your email is confirmed.</p>
+  <a href="/" class="btn-primary mt-4">Continue shopping</a>
+  {% elif result == "failed" %}
+  {{ ui.error("This link is not valid any more. Ask for a new one from your account page.") }}
+  {% elif token %}
+  <form method="post" action="/account/verify" class="mt-4">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button type="submit" class="btn-primary w-full">Confirm my email</button>
+  </form>
+  {% else %}
+  {{ ui.error("This link is not complete. Open the link from your email again.") }}
+  {% endif %}
+</div>
+{% endblock %}

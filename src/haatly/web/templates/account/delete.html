@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Delete your account{% endblock %}
+{% block main %}
+<div class="mx-auto max-w-md">
+  {{ ui.section_title("Delete your account") }}
+  <p class="text-sm text-gray-800">This signs you out everywhere, removes your saved addresses, bag and wishlist, and replaces your email address with an anonymous one. Orders stay, without your email, for the period in the <a class="link" href="/privacy">privacy notice</a>. This cannot be undone.</p>
+  <div class="mt-4">{{ ui.error(error) }}</div>
+  <form method="post" action="/account/delete" class="mt-4 space-y-4">
+    {{ ui.field("password", "Your password", type="password", required=True, autocomplete="current-password") }}
+    <button class="btn w-full bg-red-700 text-white hover:bg-red-800" data-confirm="Delete your account for good?">Delete my account</button>
+  </form>
+</div>
+{% endblock %}

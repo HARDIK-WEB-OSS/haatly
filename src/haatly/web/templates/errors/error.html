@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ heading }}{% endblock %}
+{% block main %}
+{{ ui.empty(heading, text, "/", "Go to the home page") }}
+<p class="mt-4 text-center text-xs text-gray-700">Request {{ request_id }} · <a class="link" href="{{ visit.report_link() }}">Report a problem</a></p>
+{% endblock %}

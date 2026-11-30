@@ -1,8 +1,9 @@
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Path, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
 
 from haatly.identity.public import (
     Principal,
@@ -20,6 +21,7 @@ from haatly.platform.public import (
     TenantContext,
     bounded,
     page_body,
+    read_for,
 )
 from haatly.stores.app.callers import Callers
 from haatly.stores.app.ports import AlreadyOwnsStoreError, SlugTakenError
@@ -90,6 +92,7 @@ class StoreOut(PublicStoreOut):
     status: StoreStatus
     is_published: bool
     price_visibility: PriceVisibility
+    platform_fee_bps: int
 
     @classmethod
     def of(cls, store: Store) -> "StoreOut":
@@ -102,6 +105,7 @@ class StoreOut(PublicStoreOut):
             status=store.status,
             is_published=store.is_published,
             price_visibility=store.price_visibility,
+            platform_fee_bps=store.platform_fee_bps,
         )
 
 
@@ -265,3 +269,19 @@ async def delete_account(
     except PermissionError as error:
         raise ApiError(403, "wrong_password", "the password is not right") from error
     response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+
+
+STORE_BY_SLUG = text("""
+SELECT id, name, slug, description FROM stores.directory WHERE slug = :slug
+""")
+
+
+@router.get("/store-by-slug/{slug}")
+async def store_by_slug(
+    slug: Annotated[str, Path(max_length=60)], request: Request, context: ContextDep
+) -> PublicStoreOut:
+    rows = await read_for(request, context, STORE_BY_SLUG, {"slug": slug})
+    if not rows:
+        raise NOT_FOUND
+    row = rows[0]
+    return PublicStoreOut(id=row.id, name=row.name, slug=row.slug, description=row.description)

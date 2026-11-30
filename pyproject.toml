@@ -16,6 +16,7 @@ dependencies = [
     "argon2-cffi>=25.1",
     "httpx>=0.28",
     "pillow>=11.0",
+    "jinja2>=3.1.6",
 ]
 
 [dependency-groups]
@@ -29,11 +30,13 @@ dev = [
     "import-linter>=2.5",
     "pip-audit>=2.9",
     "pre-commit>=4.3",
+    "playwright>=1.55",
 ]
 
 [project.scripts]
 haatly-worker = "haatly.worker:main"
 haatly-bucket = "haatly.platform.adapters.object_store:make_bucket"
+haatly-objects = "haatly.platform.adapters.objects_cli:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -80,7 +83,8 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tools"]
-addopts = ["--strict-markers", "--strict-config", "-p", "no:cacheprovider"]
+addopts = ["--strict-markers", "--strict-config", "-p", "no:cacheprovider", "-m", "not e2e"]
+markers = ["e2e: browser journeys against a live server (./tasks.ps1 e2e)"]
 xfail_strict = true
 filterwarnings = ["error"]
 
@@ -246,16 +250,33 @@ protected_modules = ["haatly.reconciliation.domain", "haatly.reconciliation.app"
 allowed_importers = ["haatly.reconciliation"]
 
 [[tool.importlinter.contracts]]
+name = "shopping layers"
+type = "layers"
+layers = ["haatly.shopping.public", "haatly.shopping.adapters", "haatly.shopping.app", "haatly.shopping.domain"]
+
+[[tool.importlinter.contracts]]
+name = "shopping internals are reachable only through shopping.public"
+type = "protected"
+protected_modules = ["haatly.shopping.domain", "haatly.shopping.app", "haatly.shopping.adapters"]
+allowed_importers = ["haatly.shopping"]
+
+[[tool.importlinter.contracts]]
+name = "web layers"
+type = "layers"
+layers = ["haatly.web.public", "haatly.web.adapters"]
+
+[[tool.importlinter.contracts]]
 name = "module dependency order"
 type = "layers"
 layers = [
     "haatly.main | haatly.worker",
+    "haatly.web",
     "haatly.services",
     "haatly.reconciliation",
     "haatly.payouts",
     "haatly.payments",
     "haatly.ordering",
-    "haatly.discovery | haatly.inventory",
+    "haatly.discovery | haatly.inventory | haatly.shopping",
     "haatly.catalog",
     "haatly.membership",
     "haatly.stores",
@@ -280,6 +301,7 @@ forbidden_modules = [
     "haatly.payments.public",
     "haatly.payouts.public",
     "haatly.reconciliation.public",
+    "haatly.shopping.public",
 ]
 
 [[tool.importlinter.contracts]]

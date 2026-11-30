@@ -47,6 +47,7 @@ from haatly.platform.adapters.object_store import (
     open_object_store,
 )
 from haatly.platform.adapters.postgres_signals import PgLeaderLock, PgWakeup
+from haatly.platform.adapters.reads import read_for, read_rows
 from haatly.platform.adapters.retention import prune_platform
 from haatly.platform.adapters.routes import router
 from haatly.platform.adapters.runtime import SystemClock, Uuid7Source, unit_random
@@ -202,6 +203,8 @@ __all__ = [
     "platform_metadata",
     "postmark_client",
     "prune_platform",
+    "read_for",
+    "read_rows",
     "record_audit",
     "record_event",
     "register_error_handlers",

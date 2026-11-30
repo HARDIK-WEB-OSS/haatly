@@ -1,0 +1,9 @@
+{% if answer is none %}
+<p class="text-gray-700">Enter a valid 6-digit PIN code.</p>
+{% elif answer.delivers is none %}
+<p class="text-gray-700">This store has not set its delivery area yet.</p>
+{% elif answer.delivers %}
+<p class="font-semibold text-green-800">Delivers to {{ answer.pin_code }}.</p>
+{% else %}
+<p class="font-semibold text-red-800">Does not deliver to {{ answer.pin_code }}.</p>
+{% endif %}

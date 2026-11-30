@@ -1,0 +1,29 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Store settings{% endblock %}
+{% block panel %}
+{{ ui.section_title("Store settings") }}
+{{ ui.error({"location": "Check the PIN code.", "": ""}.get(error, "Check the details and try again." if error else "")) }}
+<div class="grid gap-6 xl:grid-cols-2">
+  <form method="post" action="/seller/store" class="card space-y-4 p-4">
+    <h2 class="text-sm font-bold uppercase tracking-wide">Profile</h2>
+    {{ ui.field("name", "Store name", value=store.name, required=True, maxlength=80) }}
+    {{ ui.textarea("description", "About your store", value=store.description, rows=4, maxlength=2000) }}
+    {{ ui.select("price_visibility", "Who sees prices", [("public", "Everyone"), ("members", "Members only")], store.price_visibility) }}
+    <label class="flex items-center gap-3 text-sm"><input type="checkbox" name="is_published" class="h-5 w-5 accent-brand-700"{% if store.is_published %} checked{% endif %}> Published (buyers can find the store once it is approved)</label>
+    <button class="btn-primary">Save profile</button>
+  </form>
+  <div class="space-y-6">
+    <form method="post" action="/seller/store/location" class="card space-y-4 p-4">
+      <h2 class="text-sm font-bold uppercase tracking-wide">Location and delivery area</h2>
+      {{ ui.field("pin_code", "Store PIN code", value=location.pin_code if location else "", required=True, inputmode="numeric", maxlength=6) }}
+      {{ ui.field("delivery_radius_km", "Delivery radius (km)", value=location.delivery_radius_km if location else 10, type="number", required=True) }}
+      <button class="btn-primary">Save location</button>
+    </form>
+    <section class="card p-4 text-sm">
+      <h2 class="font-bold uppercase tracking-wide">Platform fee</h2>
+      <p class="mt-2">{{ "%.2f" | format(store.platform_fee_bps / 100) }}% of each order. Set by Haatly.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

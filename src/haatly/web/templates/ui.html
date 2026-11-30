@@ -1,0 +1,94 @@
+{% macro price(paise, members_only=False, from=False) %}
+{% if paise is not none %}
+<span class="font-bold text-ink">{% if from %}<span class="text-xs font-normal text-gray-600">from </span>{% endif %}{{ paise | rupees }}</span>
+{% else %}
+<span class="badge bg-amber-100 text-amber-900">Members only</span>
+{% endif %}
+{% endmacro %}
+
+{% macro product_card(item, wished=False) %}
+<article class="group relative">
+  <a href="/p/{{ item.id }}" class="block">
+    <div class="aspect-[3/4] overflow-hidden rounded-md bg-gray-100">
+      {% if item.cover %}
+      <img src="{{ item.cover }}" alt="{{ item.title }}" loading="lazy" decoding="async" width="640" height="853" class="h-full w-full object-cover transition duration-300 group-hover:scale-105">
+      {% else %}
+      <div class="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-50 to-amber-50 p-4 text-center text-sm font-semibold text-brand-800">{{ item.title }}</div>
+      {% endif %}
+    </div>
+    <div class="mt-2 space-y-0.5">
+      <p class="truncate text-sm font-bold text-ink">{{ item.store_name }}</p>
+      <h3 class="truncate text-sm text-gray-700">{{ item.title }}</h3>
+      <p class="text-sm">{{ price(item.price_from_paise, item.members_only, true) }}</p>
+    </div>
+  </a>
+</article>
+{% endmacro %}
+
+{% macro field(name, label, value="", type="text", required=False, hint="", autocomplete="", maxlength=None, inputmode="", pattern="") %}
+<div>
+  <label for="f-{{ name }}" class="label">{{ label }}</label>
+  <input id="f-{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value }}" class="field"{% if required %} required{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if inputmode %} inputmode="{{ inputmode }}"{% endif %}{% if pattern %} pattern="{{ pattern }}"{% endif %}{% if hint %} aria-describedby="h-{{ name }}"{% endif %}>
+  {% if hint %}<p id="h-{{ name }}" class="mt-1 text-xs text-gray-600">{{ hint }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro textarea(name, label, value="", required=False, rows=4, maxlength=None) %}
+<div>
+  <label for="f-{{ name }}" class="label">{{ label }}</label>
+  <textarea id="f-{{ name }}" name="{{ name }}" rows="{{ rows }}" class="field"{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}>{{ value }}</textarea>
+</div>
+{% endmacro %}
+
+{% macro select(name, label, options, selected="", blank="") %}
+<div>
+  <label for="f-{{ name }}" class="label">{{ label }}</label>
+  <select id="f-{{ name }}" name="{{ name }}" class="field">
+    {% if blank %}<option value="">{{ blank }}</option>{% endif %}
+    {% for value, text in options %}
+    <option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+</div>
+{% endmacro %}
+
+{% macro error(message) %}
+{% if message %}<p role="alert" class="rounded-md bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{{ message }}</p>{% endif %}
+{% endmacro %}
+
+{% macro empty(title, text, href="", action="") %}
+<div class="card flex flex-col items-center gap-3 px-6 py-12 text-center">
+  <p class="text-lg font-bold text-ink">{{ title }}</p>
+  <p class="max-w-md text-sm text-gray-700">{{ text }}</p>
+  {% if href %}<a href="{{ href }}" class="btn-primary">{{ action }}</a>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro status_badge(status) %}
+{% set tones = {"paid": "bg-blue-100 text-blue-900", "shipped": "bg-indigo-100 text-indigo-900", "delivered": "bg-green-100 text-green-900", "completed": "bg-green-100 text-green-900", "refunded": "bg-gray-200 text-gray-900", "refund_pending": "bg-amber-100 text-amber-900", "cancelled": "bg-gray-200 text-gray-900", "expired": "bg-gray-200 text-gray-900", "pending_payment": "bg-amber-100 text-amber-900", "return_requested": "bg-amber-100 text-amber-900", "active": "bg-green-100 text-green-900", "pending": "bg-amber-100 text-amber-900", "suspended": "bg-red-100 text-red-900", "requested": "bg-amber-100 text-amber-900", "approved": "bg-blue-100 text-blue-900", "received": "bg-green-100 text-green-900", "rejected": "bg-gray-200 text-gray-900", "blocked": "bg-red-100 text-red-900", "draft": "bg-gray-200 text-gray-900", "archived": "bg-gray-200 text-gray-900"} %}
+<span class="badge {{ tones.get(status, 'bg-gray-100 text-gray-900') }}">{{ status | status }}</span>
+{% endmacro %}
+
+{% macro hidden_key(form_key) %}<input type="hidden" name="form_key" value="{{ form_key }}">{% endmacro %}
+
+{% macro post_button(action, label, form_key, tone="btn-outline", confirm="") %}
+<form method="post" action="{{ action }}" class="inline">
+  {{ hidden_key(form_key) }}
+  <button type="submit" class="{{ tone }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% macro section_title(text, sub="") %}
+<div class="mb-4">
+  <h1 class="text-xl font-bold text-ink sm:text-2xl">{{ text }}</h1>
+  {% if sub %}<p class="mt-1 text-sm text-gray-700">{{ sub }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro side_nav(items, current) %}
+<nav aria-label="Section" class="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:mb-0 lg:flex-col lg:px-0">
+  {% for href, text in items %}
+  <a href="{{ href }}" class="{{ 'chip-on' if href == current else 'chip' }} shrink-0 lg:rounded-md lg:border-0">{{ text }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}

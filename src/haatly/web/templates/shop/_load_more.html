@@ -1,0 +1,5 @@
+<div id="load-more" class="mt-8 flex justify-center"{% if oob is defined %} hx-swap-oob="true"{% endif %}>
+  {% if page["next_after"] %}
+  <a href="{{ with_query(request, after=page['next_after']) }}" hx-get="{{ with_query(request, after=page['next_after']) }}" hx-target="#grid" hx-swap="beforeend" hx-push-url="false" class="btn-outline">Show more</a>
+  {% endif %}
+</div>

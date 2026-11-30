@@ -214,3 +214,36 @@ Next: M7.
 8. P4 (website), P5 (Android TWA) and P6 (production proof) are not started.
 9. New dependencies this session follow the prompt's pre-approved list; anything else gets an ADR.
 10. Next: images (ADR 0025), then the P3 closing check, then P4.
+
+## 2026-11-30: P3 images, P4 backend and the website (in progress)
+
+- e26f439 beta mode; b7b43f9 product images (ADR 0025). Image tests 20 passed; S3 adapter 4
+  passed against a real SeaweedFS (MinIO images can no longer be pulled). Security suites 11
+  passed with the image routes. The image tests found a pre-existing defect: a seller adding a
+  variant to another store's public product got a 500 (foreign key) instead of 404; fixed.
+- Shopping catalog (ADR 0026): categories, fabric, size, colour, browse with filters, three
+  sorts and keyset cursors, coarse stock state through `inventory.stock_states`. Browse tests 5
+  passed on the first run, including "a non-member cannot find a hidden price by filtering".
+  A first try opened `stock_levels` to buyers; the existing inventory isolation test failed, and
+  the design changed to a function instead of weakening the test.
+- Shopping module (ADR 0027): wishlist, cart, addresses, delivery radius, deletion trigger.
+  Shopping tests 8 passed.
+- Seller payout statement, admin audit log and user lookup (audited), read endpoints for the
+  website (product by id, covers, store by slug, order events, returns, stock states, delivery).
+- Website (ADR 0028): Jinja2 + Tailwind v4 standalone + vendored HTMX 2.0.4; buyer, seller and
+  admin pages; PWA manifest, service worker and offline page; web tests 7 passed plus a
+  stylesheet coverage test (found an undefined `prose` class).
+- Next: suites green, commit, Playwright journeys at 1280 and 360 px with screenshots,
+  Lighthouse, then the closing check for P3/P4.
+
+## 2026-11-30: session stopped (usage limit), work saved on wip-p4
+
+- Uncommitted P4/P5/P6 work is committed as WIP on branch `wip-p4` (not on main): shopping
+  catalog, shopping module, admin desk, payout statement, website, PWA, E2E and Lighthouse
+  tests, Android build tool, deploy scripts (bootstrap, backup, restore drill), configuration.md.
+- Last known gate state: lint, mypy, import contracts and the comment checker green; tests/web 7
+  passed; earlier security run failed only on the `{product_id}` placeholder (fixed); a rerun of
+  tests/security and test_entrypoints was still running when the session ended.
+- Next: rerun tests/security; fix any leaks or 500s from web routes; commit to main; run
+  `./tasks.ps1 e2e` (journeys, screenshots, Lighthouse); `./tasks.ps1 android-build`; deploy.ps1
+  with rollback; runbook; staging proof with compose.prod.yaml; full `./tasks.ps1 check`.

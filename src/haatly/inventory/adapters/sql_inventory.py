@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -121,6 +121,13 @@ class SqlStockLevelRepository:
             .order_by(stock_levels.c.variant_id)
         )
         return [StockLevel(row.variant_id, row.on_hand, row.held) for row in rows]
+
+    async def states(self, variant_ids: Sequence[UUID]) -> Mapping[UUID, str]:
+        rows = await self.connection.execute(
+            text("SELECT variant_id, state FROM inventory.stock_states(:wanted)"),
+            {"wanted": list(variant_ids)},
+        )
+        return {row.variant_id: row.state for row in rows}
 
     async def on_hand_by_variant(self) -> Mapping[UUID, int]:
         rows = await self.connection.execute(

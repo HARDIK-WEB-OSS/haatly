@@ -1,3 +1,4 @@
+import io
 import json
 from collections.abc import Iterator
 from pathlib import Path
@@ -7,6 +8,7 @@ from pydantic import SecretStr, ValidationError
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
+from haatly.platform.adapters.objects_cli import run as objects_run
 from haatly.platform.public import (
     MemoryObjectStore,
     ObjectNotFoundError,
@@ -78,6 +80,10 @@ async def test_s3_round_trip_against_seaweedfs(bucket: str) -> None:
         key = "products/k ey+/320.webp"
         await store.put(key, b"RIFF-data", "image/webp")
         assert await store.get(key) == b"RIFF-data"
+        await store.put("backups/db/a b.dump", b"one", "application/octet-stream")
+        await store.put("backups/db/z.dump", b"two", "application/octet-stream")
+        assert await store.keys("backups/db/") == ["backups/db/a b.dump", "backups/db/z.dump"]
+        assert await store.keys("nothing/") == []
         await store.delete(key)
         await store.delete(key)
         with pytest.raises(ObjectNotFoundError):
@@ -128,3 +134,30 @@ async def test_memory_store_and_production_guard() -> None:
             s3_access_key=ACCESS,
             s3_secret_key=SecretStr(SECRET),
         )
+
+
+async def test_the_backup_command_puts_lists_gets_and_prunes(
+    s3_endpoint: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, value in {
+        "HAATLY_S3_ENDPOINT": s3_endpoint,
+        "HAATLY_S3_ACCESS_KEY": ACCESS,
+        "HAATLY_S3_SECRET_KEY": SECRET,
+        "HAATLY_BACKUP_BUCKET": "haatly-backup-test",
+    }.items():
+        monkeypatch.setenv(name, value)
+    for stamp in ("20261201", "20261202", "20261203"):
+        monkeypatch.setattr(
+            "sys.stdin", io.TextIOWrapper(io.BytesIO(stamp.encode("utf-8")), encoding="utf-8")
+        )
+        assert await objects_run(["put", f"db/{stamp}.dump"]) == 0
+    assert await objects_run(["latest", "db/"]) == 0
+    assert capsys.readouterr().out.strip() == "db/20261203.dump"
+    assert await objects_run(["prune", "db/", "2"]) == 0
+    assert await objects_run(["latest", "nothing/"]) == 1
+    buffer = io.BytesIO()
+    monkeypatch.setattr("sys.stdout", io.TextIOWrapper(buffer, encoding="utf-8"))
+    assert await objects_run(["get", "db/20261202.dump"]) == 0
+    assert buffer.getvalue() == b"20261202"
+    assert await objects_run(["prune", "db/", "x"]) == 2
+    assert await objects_run(["bogus"]) == 2

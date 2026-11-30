@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Not found{% endblock %}
+{% block main %}
+{{ ui.empty("We could not find that page", "It may have moved, or it may be for members of a store only.", "/", "Go to the home page") }}
+{% endblock %}

@@ -32,12 +32,14 @@ class LocationIn(BaseModel):
     pin_code: PinText
     latitude: Latitude | None = None
     longitude: Longitude | None = None
+    delivery_radius_km: int = Field(default=10, ge=1, le=100, strict=True)
 
 
 class LocationOut(BaseModel):
     pin_code: str
     latitude: float
     longitude: float
+    delivery_radius_km: int
 
     @classmethod
     def of(cls, location: StoreLocation) -> "LocationOut":
@@ -45,6 +47,7 @@ class LocationOut(BaseModel):
             pin_code=location.pin_code,
             latitude=location.point.latitude,
             longitude=location.point.longitude,
+            delivery_radius_km=location.delivery_radius_km,
         )
 
 
@@ -145,7 +148,7 @@ async def set_location(
 
 async def place(discovery: Discovery, context: TenantContext, body: LocationIn) -> StoreLocation:
     point = point_of(body.latitude, body.longitude)
-    return await discovery.set_location(context, body.pin_code, point)
+    return await discovery.set_location(context, body.pin_code, point, body.delivery_radius_km)
 
 
 @router.get("/seller/store/location")
@@ -177,3 +180,19 @@ async def discover_products(
         discovery.products_near(context, q, origin, radius_km)
     )
     return [NearbyProductOut.of(product) for product in products]
+
+
+class DeliveryOut(BaseModel):
+    pin_code: str
+    delivers: bool | None
+
+
+@router.get("/stores/{store_id}/delivery")
+async def delivery_check(
+    store_id: UUID,
+    pin_code: Annotated[PinText, Query()],
+    context: ContextDep,
+    discovery: DiscoveryDep,
+) -> DeliveryOut:
+    delivers = await discovery.delivers_to(context, store_id, pin_code)
+    return DeliveryOut(pin_code=pin_code, delivers=delivers)

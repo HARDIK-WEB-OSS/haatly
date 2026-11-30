@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Your account{% endblock %}
+{% block main %}
+{{ ui.section_title("Your account", me.email) }}
+{% if not me.email_verified %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">
+  <span>Confirm your email address to open a store.</span>
+  {{ ui.post_button("/account/verification", "Send the link again", form_key) }}
+</div>
+{% endif %}
+<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+  {% if visit.checkout %}<li><a href="/orders" class="card block p-4 hover:border-gray-500"><strong>Orders</strong><br><span class="text-sm text-gray-700">Track, cancel and return</span></a></li>{% endif %}
+  <li><a href="/wishlist" class="card block p-4 hover:border-gray-500"><strong>Wishlist</strong><br><span class="text-sm text-gray-700">Things you saved</span></a></li>
+  <li><a href="/account/addresses" class="card block p-4 hover:border-gray-500"><strong>Addresses</strong><br><span class="text-sm text-gray-700">Where we deliver</span></a></li>
+  <li><a href="/account/memberships" class="card block p-4 hover:border-gray-500"><strong>Memberships</strong><br><span class="text-sm text-gray-700">Stores you belong to</span></a></li>
+  <li><a href="/account/password" class="card block p-4 hover:border-gray-500"><strong>Password</strong><br><span class="text-sm text-gray-700">Change your password</span></a></li>
+  {% if store %}
+  <li><a href="/seller" class="card block border-brand-700 p-4"><strong>Seller dashboard</strong><br><span class="text-sm text-gray-700">{{ store.name }}</span></a></li>
+  {% else %}
+  <li><a href="/sell" class="card block p-4 hover:border-gray-500"><strong>Sell on Haatly</strong><br><span class="text-sm text-gray-700">Open your store</span></a></li>
+  {% endif %}
+  {% if visit.is_admin %}<li><a href="/admin" class="card block border-brand-700 p-4"><strong>Admin</strong><br><span class="text-sm text-gray-700">Stores, jobs and audit</span></a></li>{% endif %}
+</ul>
+<div class="mt-8 flex flex-wrap gap-3">
+  {{ ui.post_button("/logout", "Sign out", form_key) }}
+  <a href="/account/delete" class="btn-ghost text-red-800">Delete my account</a>
+</div>
+{% endblock %}

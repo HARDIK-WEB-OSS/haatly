@@ -40,6 +40,7 @@ class Store:
     is_published: bool
     price_visibility: PriceVisibility
     created_at: datetime
+    platform_fee_bps: int = 0
 
     @property
     def is_live(self) -> bool:

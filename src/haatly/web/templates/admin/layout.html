@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block main %}
+<p class="mb-4 text-sm text-gray-700">Admin console</p>
+<div class="grid gap-6 lg:grid-cols-[200px_1fr]">
+  {{ ui.side_nav(nav, current) }}
+  <div class="min-w-0">{% block panel %}{% endblock %}</div>
+</div>
+{% endblock %}

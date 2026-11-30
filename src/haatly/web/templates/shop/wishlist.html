@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Wishlist{% endblock %}
+{% block main %}
+{{ ui.section_title("Wishlist", items | length ~ " saved") }}
+{% if items %}
+<ul class="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+  {% for item in items %}
+  <li class="relative">
+    {% if item.available %}
+    {{ ui.product_card({"id": item.product_id, "title": item.title, "store_name": item.store_name, "price_from_paise": item.price_from_paise, "members_only": False, "cover": covers.get(item.product_id)}) }}
+    {% else %}
+    <div class="flex aspect-[3/4] items-center justify-center rounded-md bg-gray-100 p-4 text-center text-sm text-gray-700">No longer available</div>
+    {% endif %}
+    <form method="post" action="/wishlist/toggle" class="mt-2">
+      <input type="hidden" name="product_id" value="{{ item.product_id }}">
+      <input type="hidden" name="wished" value="1">
+      <input type="hidden" name="next" value="/wishlist">
+      <button class="btn-ghost w-full text-xs">Remove</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ ui.empty("Your wishlist is empty", "Tap the heart on a product to save it for later.", "/", "Start shopping") }}
+{% endif %}
+{% endblock %}

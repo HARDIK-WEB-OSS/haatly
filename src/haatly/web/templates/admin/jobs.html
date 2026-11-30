@@ -1,0 +1,22 @@
+{% extends "admin/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Dead jobs{% endblock %}
+{% block panel %}
+{{ ui.section_title("Dead jobs", "Fix the cause first, then retry.") }}
+{% if dead %}
+<ul class="divide-y divide-gray-200 rounded-lg border border-gray-200">
+  {% for job in dead %}
+  <li class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+    <span><strong>{{ job.kind }}</strong> · {{ job.attempts }} attempts · {{ job.updated_at | day }}<br><span class="text-gray-700">{{ job.last_error or "" }}</span></span>
+    <form method="post" action="/admin/jobs/{{ job.id }}/retry"><button class="btn-outline min-h-9">Retry</button></form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="text-sm text-gray-700">No dead jobs.</p>{% endif %}
+<h2 class="mb-2 mt-8 text-sm font-bold uppercase tracking-wide">Dead-lettered webhooks</h2>
+{% if hooks %}
+<ul class="divide-y divide-gray-200 rounded-lg border border-gray-200">
+  {% for hook in hooks %}<li class="p-3 text-sm"><strong>{{ hook.event_type or "unknown" }}</strong> · {{ hook.received_at | day }}<br><span class="text-gray-700">{{ hook.error or "" }}</span></li>{% endfor %}
+</ul>
+{% else %}<p class="text-sm text-gray-700">None.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "admin/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Reconciliation{% endblock %}
+{% block panel %}
+{{ ui.section_title("Reconciliation exceptions", "Differences between Razorpay, the ledger and orders, from the daily run.") }}
+{% if items %}
+<div class="overflow-x-auto rounded-lg border border-gray-200">
+  <table class="w-full text-left text-sm">
+    <thead class="bg-gray-50 text-xs uppercase text-gray-700"><tr><th class="p-3">Kind</th><th class="p-3">Reference</th><th class="p-3">Expected</th><th class="p-3">Actual</th></tr></thead>
+    <tbody class="divide-y divide-gray-200">
+      {% for item in items %}<tr><td class="p-3">{{ item.kind | status }}</td><td class="p-3 font-mono text-xs">{{ item.reference }}</td><td class="p-3">{{ item.expected_paise | rupees }}</td><td class="p-3">{{ item.actual_paise | rupees }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="text-sm text-gray-700">No open exceptions.</p>{% endif %}
+{% endblock %}

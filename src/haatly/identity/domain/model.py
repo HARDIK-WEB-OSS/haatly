@@ -77,7 +77,7 @@ class SessionPolicy:
         return now - session.last_seen_at >= self.touch_after
 
 
-PRIVACY_VERSION = "2026-11-22"
+PRIVACY_VERSION = "2026-11-30"
 VERIFY_LIFETIME = timedelta(hours=24)
 RESET_LIFETIME = timedelta(minutes=30)
 

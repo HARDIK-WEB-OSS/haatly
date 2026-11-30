@@ -1,5 +1,6 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from uuid import UUID
 
 from haatly.discovery.app.ports import DiscoveryUnitOfWork, DiscoveryUnitOfWorkFactory
 from haatly.discovery.domain.model import (
@@ -62,13 +63,15 @@ class Discovery:
         return found
 
     async def set_location(
-        self, context: TenantContext, raw_pin: str, point: Point | None
+        self, context: TenantContext, raw_pin: str, point: Point | None, radius_km: int = 10
     ) -> StoreLocation:
         if context.role is not ActorRole.SELLER or context.store_id is None:
             raise LocationNotFoundError
         async with self.uow_factory(context) as uow:
             pin = await self.known_pin(uow, raw_pin)
-            location = StoreLocation(context.store_id, pin.pin_code, point or pin.centroid)
+            location = StoreLocation(
+                context.store_id, pin.pin_code, point or pin.centroid, radius_km
+            )
             await uow.locations.put(location, self.clock.now())
         return location
 
@@ -80,6 +83,12 @@ class Discovery:
         if found is None:
             raise LocationNotFoundError
         return found
+
+    async def delivers_to(
+        self, context: TenantContext, store_id: UUID, pin_code: str
+    ) -> bool | None:
+        async with self.uow_factory(context) as uow:
+            return await uow.locations.delivers(store_id, pin_code)
 
     async def resolve(self, uow: DiscoveryUnitOfWork, origin: Origin) -> Point:
         if origin.pin_code is not None:

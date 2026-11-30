@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#a3155a">
+<meta name="description" content="{% block description %}Shop from local sellers you trust.{% endblock %}">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"selfRequestsOnly":true}'>
+<title>{% block title %}Haatly{% endblock %} · Haatly</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script src="/static/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body class="flex min-h-screen flex-col">
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">Skip to content</a>
+<header class="sticky top-0 z-30 border-b border-gray-200 bg-white/95 backdrop-blur">
+  <div class="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2 sm:gap-6">
+    <a href="/" class="shrink-0 text-xl font-extrabold tracking-tight text-brand-700" aria-label="Haatly home">haatly</a>
+    <nav class="hidden gap-5 text-sm font-semibold uppercase tracking-wide text-gray-800 lg:flex" aria-label="Categories">
+      {% for slug in ["sarees", "kurtas", "suits", "lehengas", "men", "kids", "home"] %}
+      <a href="/c/{{ slug }}" class="py-3 hover:text-brand-700">{{ CATEGORIES[slug] }}</a>
+      {% endfor %}
+    </nav>
+    <form action="/search" method="get" role="search" class="ml-auto hidden flex-1 md:block md:max-w-md">
+      <label for="search-top" class="sr-only">Search products</label>
+      <input id="search-top" name="q" type="search" value="{{ request.query_params.get('q', '') }}" placeholder="Search for sarees, kurtas, fabrics" class="field bg-gray-50 py-2">
+    </form>
+    <nav class="ml-auto flex items-center gap-1 md:ml-0" aria-label="Your account">
+      <a href="/search" class="btn-ghost px-2 md:hidden" aria-label="Search">
+        <svg aria-hidden="true" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </a>
+      {% if me %}
+      <a href="/wishlist" class="btn-ghost flex-col gap-0 px-2 text-xs" aria-label="Wishlist">
+        <svg aria-hidden="true" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/></svg>
+        <span class="hidden sm:inline">Wishlist</span>
+      </a>
+      {% if visit.checkout %}
+      <a href="/bag" class="btn-ghost relative flex-col gap-0 px-2 text-xs" aria-label="Bag, {{ visit.bag }} items">
+        <svg aria-hidden="true" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>
+        <span class="hidden sm:inline">Bag</span>
+        {% if visit.bag %}<span class="absolute right-0 top-0 rounded-full bg-brand-700 px-1.5 text-[11px] font-bold text-white">{{ visit.bag }}</span>{% endif %}
+      </a>
+      {% endif %}
+      <a href="/account" class="btn-ghost flex-col gap-0 px-2 text-xs" aria-label="Your account">
+        <svg aria-hidden="true" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        <span class="hidden sm:inline">Profile</span>
+      </a>
+      {% else %}
+      <a href="/login?next={{ request.url.path | urlquote }}" class="btn-outline">Sign in</a>
+      {% endif %}
+    </nav>
+  </div>
+  <nav class="flex gap-4 overflow-x-auto px-4 pb-2 text-sm font-semibold text-gray-800 lg:hidden" aria-label="Categories">
+    {% for slug, name in CATEGORIES.items() %}
+    <a href="/c/{{ slug }}" class="shrink-0 py-1 hover:text-brand-700">{{ name }}</a>
+    {% endfor %}
+  </nav>
+</header>
+{% if flash %}
+<div class="mx-auto mt-3 w-full max-w-7xl px-4"><p role="status" class="rounded-md bg-green-50 px-4 py-3 text-sm font-medium text-green-900">{{ flash }}</p></div>
+{% endif %}
+<main id="main" class="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
+{% block main %}{% endblock %}
+</main>
+<footer class="border-t border-gray-200 bg-gray-50">
+  <div class="mx-auto grid max-w-7xl gap-6 px-4 py-8 text-sm text-gray-700 sm:grid-cols-3">
+    <div>
+      <p class="text-lg font-extrabold text-brand-700">haatly</p>
+      <p class="mt-1">Private shopping from local sellers you trust.</p>
+    </div>
+    <ul class="space-y-2">
+      <li><a class="link" href="/sell">Sell on Haatly</a></li>
+      <li><a class="link" href="/privacy">Privacy notice</a></li>
+      <li><a class="link" href="/terms">Terms of use</a></li>
+    </ul>
+    <ul class="space-y-2">
+      <li><a class="link" href="{{ visit.report_link() }}">Report a problem</a></li>
+      <li><a class="link" href="mailto:{{ visit.settings.support_email }}">Contact support</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

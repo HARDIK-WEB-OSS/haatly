@@ -29,6 +29,7 @@ from haatly.identity.domain.model import TokenPurpose
 from haatly.membership.public import Membership, MembershipLevel, MembershipStatus
 from haatly.payments.public import WEBHOOK_PATH, hex_hmac
 from haatly.platform.public import IDEMPOTENCY_HEADER, SYSTEM, SystemClock
+from haatly.shopping.public import Address
 from haatly.stores.public import PriceVisibility, Store, StoreStatus
 from tests.catalog.domain.test_imaging import picture
 from tests.world import ANONYMOUS, PASSWORD, Actor, Api, IssuedInvite, Seeder, unique
@@ -75,7 +76,7 @@ WEBHOOK_SECRET = "whsec_test_0123456789"
 WEBHOOK_ROUTE = f"POST /v1{WEBHOOK_PATH}"
 UPLOAD_BYTES = picture(400, 400, "PNG")
 ORDER_ROUTE_MARKERS = ("{order_id}", "/orders", "/checkout", "{return_id}")
-STATIC_FILE = "checkout.js"
+STATIC_FILE = "app.js"
 UPLOAD_ROUTE = "POST /v1/seller/products/{product_id}/images"
 TOKEN_ROUTES = {
     "POST /v1/auth/verify": TokenPurpose.VERIFY,
@@ -162,6 +163,7 @@ class Tenant:
     pending_membership: Membership
     invite: IssuedInvite
     shop: Shop
+    address: Address
 
 
 @dataclass
@@ -225,6 +227,8 @@ class World:
             "product_id": str(shop.members_only.product.id),
             "variant_id": str(shop.members_only.variant.id),
             "image_id": str(shop.members_only.image.id),
+            "address_id": str(self.victim.address.id),
+            "slug": self.victim.store.slug,
             "key": shop.members_only.image.key,
             "width": "320",
             "pin_code": shop.pin.pin_code,
@@ -232,6 +236,7 @@ class World:
             "return_id": str(uuid4()),
             "job_id": self.dead_job_id,
             "name": STATIC_FILE,
+            "relative": STATIC_FILE,
             "action": "verify",
         }
 
@@ -241,6 +246,9 @@ class World:
             "q": self.victim.shop.members_only.product.title,
             "pin_code": self.victim.shop.pin.pin_code,
             "radius_km": "50",
+            "variant": str(self.victim.shop.members_only.variant.id),
+            "product": str(self.victim.shop.members_only.product.id),
+            "email": str(self.victim.member.email),
         }
 
     @property
@@ -262,6 +270,9 @@ class World:
             str(victim.invite.id),
             victim.invite.token,
             victim.invite.label,
+            str(victim.address.id),
+            victim.address.name,
+            victim.address.line,
         }
         found |= victim.shop.members_only.secrets | victim.shop.draft.secrets
         if self.orders is not None:
@@ -321,7 +332,9 @@ async def build_tenant(
     )
     invite = await seeder.invitation(store, owner)
     shop = await build_shop(seeder, store, owner, pin)
-    return Tenant(store, owner, member, requester, full, pending, invite, shop)
+    address = await seeder.address(member)
+    await seeder.basket(member, shop.members_only.product, shop.members_only.variant)
+    return Tenant(store, owner, member, requester, full, pending, invite, shop, address)
 
 
 async def build_world(seeder: Seeder, state: str, setup: VictimSetup) -> World:
@@ -347,6 +360,7 @@ def placeholder_value(name: str, actor: Actor, world: World, mode: Mode) -> Any:
         "store_id": str(world.victim.store.id),
         "variant_id": str(world.victim.shop.members_only.variant.id),
         "image_id": str(world.victim.shop.members_only.image.id),
+        "product_id": str(world.victim.shop.members_only.product.id),
     }
     if name not in values:
         raise SuiteSetupError(f"unknown example placeholder {{{name}}}")
@@ -399,6 +413,11 @@ def query_params_of(case: RouteCase) -> list[tuple[str, bool]]:
     while pending:
         current: Dependant = pending.pop()
         for param in current.query_params:
+            model = param.field_info.annotation
+            if isinstance(model, type) and issubclass(model, BaseModel):
+                for name, info in model.model_fields.items():
+                    found[name] = found.get(name, False) or info.is_required()
+                continue
             found[param.name] = found.get(param.name, False) or param.field_info.is_required()
         pending.extend(current.dependencies)
     return sorted(found.items())
@@ -433,6 +452,9 @@ TENANT_QUERIES = {
     "stock_movements": "SELECT * FROM inventory.movements WHERE store_id = :store",
     "stock_levels": "SELECT * FROM inventory.stock_levels WHERE store_id = :store",
     "users": "SELECT * FROM identity.users WHERE id = ANY(:people)",
+    "addresses": "SELECT * FROM shopping.addresses WHERE user_id = ANY(:people)",
+    "cart_lines": "SELECT * FROM shopping.cart_lines WHERE user_id = ANY(:people)",
+    "wishlist": "SELECT * FROM shopping.wishlist_items WHERE user_id = ANY(:people)",
     "sessions": "SELECT * FROM identity.sessions WHERE user_id = ANY(:people)",
 }
 

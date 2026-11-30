@@ -22,6 +22,7 @@ COLUMNS = (
     stores.c.is_published,
     stores.c.price_visibility,
     stores.c.created_at,
+    stores.c.platform_fee_bps,
 )
 
 
@@ -36,6 +37,7 @@ def store_from_row(row: Row[tuple[object, ...]]) -> Store:
         is_published=row.is_published,
         price_visibility=PriceVisibility(row.price_visibility),
         created_at=row.created_at,
+        platform_fee_bps=row.platform_fee_bps,
     )
 
 

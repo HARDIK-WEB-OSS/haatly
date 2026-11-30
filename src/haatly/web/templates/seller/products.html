@@ -1,0 +1,24 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Products{% endblock %}
+{% block panel %}
+<div class="mb-4 flex items-center justify-between">
+  <h1 class="text-xl font-bold">Products</h1>
+  <a href="/seller/products/new" class="btn-primary">Add a product</a>
+</div>
+{% if products %}
+<ul class="divide-y divide-gray-200 rounded-lg border border-gray-200">
+  {% for product in products %}
+  <li>
+    <a href="/seller/products/{{ product.id }}" class="flex items-center gap-4 p-3 hover:bg-gray-50">
+      <span class="h-16 w-12 shrink-0 overflow-hidden rounded bg-gray-100">{% if covers.get(product.id) %}<img src="{{ covers.get(product.id) }}" alt="" class="h-full w-full object-cover" loading="lazy">{% endif %}</span>
+      <span class="flex-1 text-sm"><strong>{{ product.title }}</strong><br><span class="text-gray-700">{{ CATEGORIES[product.category] }} · {{ product.variants | length }} option(s){% if product.visibility == "members" %} · members only{% endif %}</span></span>
+      {{ ui.status_badge(product.status) }}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ ui.empty("No products yet", "Add your first product with photos, sizes and prices.", "/seller/products/new", "Add a product") }}
+{% endif %}
+{% endblock %}

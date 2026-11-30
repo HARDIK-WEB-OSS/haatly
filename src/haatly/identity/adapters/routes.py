@@ -81,10 +81,12 @@ class UserOut(BaseModel):
     id: UUID
     email: str
     is_admin: bool
+    email_verified: bool = False
 
     @classmethod
     def of(cls, user: User) -> "UserOut":
-        return cls(id=user.id, email=user.email, is_admin=user.is_admin)
+        verified = user.email_verified_at is not None
+        return cls(id=user.id, email=user.email, is_admin=user.is_admin, email_verified=verified)
 
 
 def accounts_of(request: Request) -> Accounts:
@@ -211,6 +213,12 @@ async def logout(request: Request, response: Response, accounts: AccountsDep) ->
 @router.get("/me")
 async def me(principal: PrincipalDep, accounts: AccountsDep) -> UserOut:
     return UserOut.of(await accounts.me(principal))
+
+
+@router.post("/me/verification", status_code=status.HTTP_202_ACCEPTED)
+async def resend_verification(principal: PrincipalDep, recovery: RecoveryDep) -> dict[str, str]:
+    await recovery.resend_verification(principal.user_id)
+    return {"status": "check_your_email"}
 
 
 @router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)

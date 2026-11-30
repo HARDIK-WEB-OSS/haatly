@@ -1,0 +1,25 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Returns{% endblock %}
+{% block panel %}
+{{ ui.section_title("Returns", "Approve or reject requests; mark approved returns received to refund the buyer.") }}
+{% if items %}
+<ul class="space-y-3">
+  {% for item in items %}
+  <li class="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+    <span><a class="link font-semibold" href="/seller/orders/{{ item.order_id }}">Order {{ item.order_id[:8] }}</a> {{ ui.status_badge(item.status) }}<br><span class="text-gray-700">{{ item.reason }}</span></span>
+    <span class="flex gap-2">
+      {% if item.status == "requested" %}
+      {{ ui.post_button("/seller/returns/" ~ item.id ~ "/approve", "Approve", form_key ~ "a", "btn-primary") }}
+      {{ ui.post_button("/seller/returns/" ~ item.id ~ "/reject", "Reject", form_key ~ "j") }}
+      {% elif item.status == "approved" %}
+      {{ ui.post_button("/seller/returns/" ~ item.id ~ "/receive", "Mark received", form_key ~ "r", "btn-primary") }}
+      {% endif %}
+    </span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ ui.empty("No returns", "Return requests from buyers appear here.") }}
+{% endif %}
+{% endblock %}

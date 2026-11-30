@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Memberships{% endblock %}
+{% block main %}
+{{ ui.section_title("Memberships", "Stores show members-only products and prices to their members.") }}
+{% if entries %}
+<ul class="space-y-3">
+  {% for entry in entries %}
+  <li class="card flex items-center justify-between gap-3 p-4 text-sm">
+    {% if entry.store %}<a class="font-semibold link" href="/s/{{ entry.store.slug }}">{{ entry.store.name }}</a>{% else %}<span class="text-gray-700">A store that is not open now</span>{% endif %}
+    {{ ui.status_badge(entry.membership.status) }}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ ui.empty("No memberships yet", "Ask to join a store from its page, or open an invitation link a seller sent you.") }}
+{% endif %}
+{% endblock %}

@@ -53,3 +53,31 @@ why; where it is recorded.
     must never be readable by non-members; ADR 0025.
 16. Seller catalog writes now 404 on another store's product (was a 500 from the foreign key);
     found by the image tests; ADR 0025.
+17. Fixed category, fabric and colour lists in code and `CHECK` constraints, free-text size;
+    alternative: seller-defined tags; why: small, consistent filters across stores;
+    [ADR 0026](adr/0026-shopping-catalog-browse-and-availability.md).
+18. Buyers see stock only as in stock / few left / out of stock, through a `SECURITY DEFINER`
+    function, not a broader read policy; why: an existing test proves raw stock rows stay with
+    their store, and no caller should read another store's exact counts; ADR 0026.
+19. A `shopping` module for wishlist, cart and addresses, filled through the storefront views
+    under row-level security; account deletion removes them by trigger in the same transaction;
+    [ADR 0027](adr/0027-wishlist-cart-addresses-and-delivery-area.md).
+20. Delivery area is a straight-line radius (1–100 km, default 10) from the store's location;
+    alternative: PIN lists; why: no shipping integration is in scope; ADR 0027.
+21. The website calls the `/v1` API in-process for every read and write instead of calling
+    services directly; why: one authorization path, covered by the leak suite and price scan;
+    [ADR 0028](adr/0028-server-rendered-website-and-pwa.md).
+22. Commerce pages (bag, checkout, orders, seller orders, stock, returns, payouts, admin jobs and
+    reconciliation) follow `HAATLY_FEATURE_CHECKOUT` like the commerce API; ADR 0024, ADR 0028.
+23. The old single-order checkout page and the identity policy pages are replaced by the
+    website's pages; the payment page pays every store's order from one place; ADR 0028.
+24. With the fake payment provider outside staging and production, the payment page offers a
+    simulated payment that records the capture as Razorpay would; E2E tests use it; ADR 0028.
+25. The privacy notice moved to version 2026-11-30 (saved addresses, bag, wishlist, photos,
+    recently viewed kept in the browser only, processors); no production users exist yet, so no
+    re-consent flow was built; ADR 0023.
+26. Seller paths answer 404 to non-sellers for the payout statement, like every other seller
+    route; ADR 0015.
+27. Admin user lookup adds an admin read policy on `identity.users` and writes an audit row per
+    lookup; alternative: a `SECURITY DEFINER` function; why: admins already read stores the same
+    way, and every lookup is audited.

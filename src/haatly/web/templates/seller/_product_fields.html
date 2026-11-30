@@ -1,0 +1,14 @@
+{% import "ui.html" as ui %}
+{{ ui.field("title", "Title", value=values.get("title", ""), required=True, maxlength=150) }}
+{{ ui.textarea("description", "Description", value=values.get("description", ""), required=True, rows=5, maxlength=4000) }}
+<div class="grid gap-4 sm:grid-cols-3">
+  {{ ui.select("category", "Category", CATEGORIES.items(), values.get("category", "other")) }}
+  <div>
+    <label for="f-fabric" class="label">Fabric</label>
+    <select id="f-fabric" name="fabric" class="field">
+      <option value="">Not set</option>
+      {% for name in FABRICS %}<option value="{{ name }}"{% if values.get("fabric") == name %} selected{% endif %}>{{ name | capitalize }}</option>{% endfor %}
+    </select>
+  </div>
+  {{ ui.select("visibility", "Who can see it", [("public", "Everyone"), ("members", "Members only")], values.get("visibility", "public")) }}
+</div>

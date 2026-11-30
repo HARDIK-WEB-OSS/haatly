@@ -28,6 +28,11 @@ from haatly.catalog.domain.images import (
     object_key,
 )
 from haatly.catalog.domain.model import (
+    CATEGORIES,
+    CATEGORY_NAMES,
+    COLOUR_SWATCHES,
+    COLOURS,
+    FABRICS,
     Product,
     ProductStatus,
     ProductVisibility,
@@ -51,7 +56,12 @@ def product_images(
 
 
 __all__ = [
+    "CATEGORIES",
+    "CATEGORY_NAMES",
+    "COLOURS",
+    "COLOUR_SWATCHES",
     "DELETE_IMAGE_JOB",
+    "FABRICS",
     "IMAGE_WIDTHS",
     "MAX_IMAGE_BYTES",
     "SWEEP_UPLOADS_JOB",

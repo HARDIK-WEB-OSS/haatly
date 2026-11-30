@@ -22,10 +22,9 @@ from haatly.identity.public import (
     Recovery,
     SecretTokens,
     SqlIdentityUnitOfWorkFactory,
-    identity_pages_router,
     identity_router,
 )
-from haatly.inventory.public import inventory_router
+from haatly.inventory.public import Availability, SqlInventoryUnitOfWorkFactory, inventory_router
 from haatly.ledger.public import LedgerGateway, LedgerSettings, open_tigerbeetle
 from haatly.membership.public import (
     Memberships,
@@ -37,12 +36,13 @@ from haatly.payments.public import (
     WEBHOOK_PATH,
     PaymentProvider,
     PaymentSettings,
+    ProviderKind,
     SqlPaymentsUnitOfWorkFactory,
     admin_operations_router,
     aftercare_router,
-    checkout_page_router,
     payments_router,
 )
+from haatly.payouts.public import payouts_router
 from haatly.platform.public import (
     DbRole,
     EmailSender,
@@ -67,14 +67,19 @@ from haatly.platform.public import (
 from haatly.platform.public import router as platform_router
 from haatly.reconciliation.public import SqlReconciliationUnitOfWorkFactory, reconciliation_router
 from haatly.services import Commerce, build_commerce, payment_provider
+from haatly.shopping.public import Shopping, SqlShoppingUnitOfWorkFactory, shopping_router
 from haatly.stores.public import (
+    AdminDesk,
     Callers,
+    SqlAdminUnitOfWorkFactory,
     SqlCallerUnitOfWorkFactory,
     SqlStoresUnitOfWorkFactory,
     Stores,
+    admin_desk_router,
     store_fee_router,
     stores_router,
 )
+from haatly.web.public import install_web
 
 API_PREFIX = "/v1"
 
@@ -97,6 +102,8 @@ def attach_services(
     )
     app.state.catalog = Catalog(SqlCatalogUnitOfWorkFactory(engine), ids, clock)
     app.state.discovery = Discovery(SqlDiscoveryUnitOfWorkFactory(engine), clock)
+    app.state.shopping = Shopping(SqlShoppingUnitOfWorkFactory(engine), ids, clock)
+    app.state.admin_desk = AdminDesk(SqlAdminUnitOfWorkFactory(engine), ids, clock)
     app.state.recovery = Recovery(
         SqlIdentityUnitOfWorkFactory(engine),
         hasher,
@@ -117,6 +124,8 @@ def attach_commerce(app: FastAPI, commerce: Commerce) -> None:
     app.state.payment_desk = commerce.payment_desk
     app.state.webhook_inbox = commerce.webhook_inbox
     app.state.seller_refunds = commerce.seller_refunds
+    app.state.payouts = commerce.payouts
+    app.state.availability = Availability(SqlInventoryUnitOfWorkFactory(app.state.engine))
     app.state.returns = commerce.returns
     app.state.payments_uow = SqlPaymentsUnitOfWorkFactory(app.state.engine)
     app.state.reconciliation_uow = SqlReconciliationUnitOfWorkFactory(app.state.engine)
@@ -144,9 +153,11 @@ CORE_ROUTERS = (
     identity_router,
     stores_router,
     membership_router,
-    catalog_router,
     images_router,
+    catalog_router,
     discovery_router,
+    shopping_router,
+    admin_desk_router,
 )
 COMMERCE_ROUTERS = (
     inventory_router,
@@ -156,6 +167,7 @@ COMMERCE_ROUTERS = (
     aftercare_router,
     reconciliation_router,
     store_fee_router,
+    payouts_router,
 )
 
 
@@ -178,15 +190,19 @@ async def commerce_attached(
         yield
 
 
-def include_routes(app: FastAPI, checkout: bool) -> None:
+def include_routes(app: FastAPI, checkout: bool, simulated: bool) -> None:
     app.include_router(platform_router)
-    app.include_router(identity_pages_router)
     app.include_router(media_router)
     versioned = CORE_ROUTERS + (COMMERCE_ROUTERS if checkout else ())
-    if checkout:
-        app.include_router(checkout_page_router)
     for router in versioned:
         app.include_router(router, prefix=API_PREFIX)
+    install_web(app, checkout=checkout, simulated_payments=simulated)
+
+
+def simulated_payments(settings: Settings, payments: PaymentSettings | None) -> bool:
+    if payments is None or settings.environment.production_like:
+        return False
+    return payments.payments_provider is ProviderKind.FAKE
 
 
 def create_app(
@@ -243,5 +259,5 @@ def create_app(
     app.add_middleware(RequestIdMiddleware)
     if resolved.trusted_proxy_list:
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=resolved.trusted_proxy_list)
-    include_routes(app, checkout)
+    include_routes(app, checkout, simulated_payments(resolved, plan.payments))
     return app

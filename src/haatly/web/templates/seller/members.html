@@ -1,0 +1,47 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Members{% endblock %}
+{% block panel %}
+{{ ui.section_title("Members", "Members see your members-only products and prices.") }}
+{% if link %}
+<div class="mb-6 rounded-md bg-green-50 p-4 text-sm text-green-900">
+  <p class="font-semibold">Invitation created. Send this link to the buyer; it is shown only once.</p>
+  <label for="invite-link" class="sr-only">Invitation link</label>
+  <input id="invite-link" readonly value="{{ link }}" class="field mt-2 font-mono text-xs" data-select-on-focus>
+</div>
+{% endif %}
+<div class="grid gap-6 xl:grid-cols-2">
+  <section aria-labelledby="m-title">
+    <h2 id="m-title" class="mb-2 text-sm font-bold uppercase tracking-wide">People</h2>
+    {% if members %}
+    <ul class="divide-y divide-gray-200 rounded-lg border border-gray-200">
+      {% for member in members %}
+      <li class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+        <span>{{ member.email }} {{ ui.status_badge(member.status) }}</span>
+        <span class="flex gap-2">
+          {% if member.status == "pending" %}{{ ui.post_button("/seller/members/" ~ member.id ~ "/approve", "Approve", form_key, "btn-primary min-h-9") }}{% endif %}
+          {% if member.status != "blocked" %}{{ ui.post_button("/seller/members/" ~ member.id ~ "/block", "Block", form_key, "btn-ghost min-h-9", "Block this person?") }}{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="text-sm text-gray-700">No members yet.</p>{% endif %}
+  </section>
+  <section aria-labelledby="i-title">
+    <h2 id="i-title" class="mb-2 text-sm font-bold uppercase tracking-wide">Invitations</h2>
+    <form method="post" action="/seller/invitations" class="card mb-3 grid gap-3 p-3 sm:grid-cols-[1fr_100px_auto]">
+      <div><label class="label" for="inv-label">Who is it for</label><input id="inv-label" name="label" class="field py-2" maxlength="80" placeholder="Asha from Jayanagar" required></div>
+      <div><label class="label" for="inv-days">Days</label><input id="inv-days" name="days" type="number" min="1" max="30" value="7" class="field py-2"></div>
+      <div class="flex items-end"><button class="btn-primary w-full">Create link</button></div>
+    </form>
+    <ul class="divide-y divide-gray-200 rounded-lg border border-gray-200">
+      {% for invitation in invitations %}
+      <li class="flex items-center justify-between gap-2 p-3 text-sm">
+        <span>{{ invitation.label }}<br><span class="text-xs text-gray-700">{% if invitation.accepted %}Accepted{% elif invitation.revoked %}Revoked{% else %}Expires {{ invitation.expires_at | day }}{% endif %}</span></span>
+        {% if not invitation.accepted and not invitation.revoked %}{{ ui.post_button("/seller/invitations/" ~ invitation.id ~ "/revoke", "Revoke", form_key, "btn-ghost min-h-9") }}{% endif %}
+      </li>
+      {% else %}<li class="p-3 text-sm text-gray-700">No invitations yet.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

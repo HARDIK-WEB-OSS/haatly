@@ -1,0 +1,24 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Orders{% endblock %}
+{% block panel %}
+{{ ui.section_title("Orders") }}
+<nav aria-label="Filter orders" class="mb-4 flex flex-wrap gap-2">
+  {% for value, text in [("", "All"), ("paid", "To ship"), ("shipped", "Shipped"), ("delivered", "Delivered"), ("return_requested", "Returns"), ("completed", "Completed")] %}
+  <a href="/seller/orders{% if value %}?status={{ value }}{% endif %}" class="{{ 'chip-on' if value == wanted else 'chip' }}">{{ text }}</a>
+  {% endfor %}
+</nav>
+{% if items %}
+<ul class="space-y-3">
+  {% for order in items %}
+  <li><a href="/seller/orders/{{ order.id }}" class="card flex flex-wrap items-center justify-between gap-3 p-4 hover:border-gray-500">
+    <span class="text-sm"><strong>{{ order.id[:8] }}</strong> · {{ order.placed_at | day }}<br><span class="text-gray-700">{{ order.lines | length }} item(s) · {{ order.total_paise | rupees }} · PIN {{ order.delivery_pin }}</span></span>
+    {{ ui.status_badge(order.status) }}
+  </a></li>
+  {% endfor %}
+</ul>
+{% if page["next"] %}<p class="mt-6 text-center"><a class="btn-outline" href="/seller/orders?after={{ page['next'] | urlquote }}">Older orders</a></p>{% endif %}
+{% else %}
+{{ ui.empty("No orders here", "Orders appear when buyers pay.") }}
+{% endif %}
+{% endblock %}

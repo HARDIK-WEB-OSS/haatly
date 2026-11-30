@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Reset your password{% endblock %}
+{% block main %}
+<div class="mx-auto max-w-sm">
+  {{ ui.section_title("Reset your password", "We will email you a link if an account uses this address.") }}
+  {{ ui.error(error) }}
+  <form method="post" action="/forgot" class="mt-4 space-y-4">
+    {{ ui.field("email", "Email", type="email", required=True, autocomplete="email") }}
+    <button type="submit" class="btn-primary w-full">Send the link</button>
+  </form>
+</div>
+{% endblock %}

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel
+from sqlalchemy import text
 
 from haatly.ordering.app.desk import OrderDesk
 from haatly.ordering.app.ports import NotAllowedToBuyError, Order, OrderNotFoundError
@@ -16,6 +17,7 @@ from haatly.platform.public import (
     PageSize,
     TenantContext,
     encode_cursor,
+    read_for,
 )
 from haatly.stores.public import SellerContextDep, UserContextDep
 
@@ -143,3 +145,28 @@ async def ship_order(order_id: UUID, context: SellerContextDep, desk: DeskDep) -
 @router.post("/seller/orders/{order_id}/deliver")
 async def deliver_order(order_id: UUID, context: SellerContextDep, desk: DeskDep) -> OrderOut:
     return await advance(desk, context, order_id, OrderStatus.DELIVERED)
+
+
+ORDER_EVENTS = text("""
+SELECT to_status, reason, occurred_at
+FROM ordering.order_events
+WHERE order_id = :id
+ORDER BY occurred_at, id
+""")
+
+
+class OrderEventOut(BaseModel):
+    status: str
+    reason: str | None
+    at: datetime
+
+
+@router.get("/orders/{order_id}/events")
+async def order_events(
+    order_id: UUID, request: Request, context: UserContextDep, desk: DeskDep
+) -> list[OrderEventOut]:
+    await guarded(desk.get(context, order_id))
+    rows = await read_for(request, context, ORDER_EVENTS, {"id": order_id})
+    return [
+        OrderEventOut(status=row.to_status, reason=row.reason, at=row.occurred_at) for row in rows
+    ]

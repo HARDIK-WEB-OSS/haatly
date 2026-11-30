@@ -1,7 +1,17 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, Table, Text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    SmallInteger,
+    Table,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.dialects.postgresql.base import ischema_names
 from sqlalchemy.types import UserDefinedType
@@ -58,5 +68,7 @@ store_locations = Table(
     Column("pin_code", Text, ForeignKey(pin_codes.c.pin_code), nullable=False),
     Column("location", Geography(), nullable=False),
     timestamp("updated_at"),
+    Column("delivery_radius_km", SmallInteger, nullable=False, server_default="10"),
+    CheckConstraint("delivery_radius_km BETWEEN 1 AND 100", name="delivery_radius_in_range"),
     Index("ix_store_locations_location", "location", postgresql_using="gist"),
 )

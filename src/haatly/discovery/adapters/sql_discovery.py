@@ -72,6 +72,13 @@ LIMIT :limit
 """)
 
 
+DELIVERS = text("""
+SELECT ST_DWithin(l.location, p.centroid, l.delivery_radius_km * 1000) AS delivers
+FROM discovery.store_locations AS l
+JOIN discovery.pin_codes AS p ON p.pin_code = :pin
+WHERE l.store_id = :store
+""")
+
 ALLOW_MISSPELLINGS = text("SELECT set_config('pg_trgm.word_similarity_threshold', '0.5', true)")
 
 
@@ -144,6 +151,7 @@ class SqlLocationRepository:
             "pin_code": location.pin_code,
             "location": geography(location.point),
             "updated_at": now,
+            "delivery_radius_km": location.delivery_radius_km,
         }
         statement = insert(store_locations).values(store_id=location.store_id, **values)
         await self.connection.execute(
@@ -158,11 +166,19 @@ class SqlLocationRepository:
             store_locations.c.pin_code,
             func.ST_Y(text("location::geometry")).label("latitude"),
             func.ST_X(text("location::geometry")).label("longitude"),
+            store_locations.c.delivery_radius_km,
         ).where(store_locations.c.store_id == store_id)
         row = (await self.connection.execute(statement)).first()
         if row is None:
             return None
-        return StoreLocation(row.store_id, row.pin_code, Point(row.latitude, row.longitude))
+        point = Point(row.latitude, row.longitude)
+        return StoreLocation(row.store_id, row.pin_code, point, row.delivery_radius_km)
+
+    async def delivers(self, store_id: UUID, pin_code: str) -> bool | None:
+        row = (
+            await self.connection.execute(DELIVERS, {"store": store_id, "pin": pin_code})
+        ).first()
+        return None if row is None else bool(row.delivers)
 
 
 class SqlNearbySearch:

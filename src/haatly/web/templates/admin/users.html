@@ -1,0 +1,23 @@
+{% extends "admin/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Users{% endblock %}
+{% block panel %}
+{{ ui.section_title("Find a user", "Every lookup is written to the audit log.") }}
+<form method="get" action="/admin/users" class="flex max-w-md gap-2">
+  <label for="u-email" class="sr-only">Email</label>
+  <input id="u-email" name="email" type="email" value="{{ email }}" required class="field flex-1" placeholder="person@example.com">
+  <button class="btn-primary">Find</button>
+</form>
+{% if card %}
+<dl class="card mt-6 grid max-w-md grid-cols-2 gap-2 p-4 text-sm">
+  <dt class="text-gray-700">Email</dt><dd>{{ card.email }}</dd>
+  <dt class="text-gray-700">Joined</dt><dd>{{ card.created_at | day }}</dd>
+  <dt class="text-gray-700">Email confirmed</dt><dd>{{ "Yes" if card.email_verified else "No" }}</dd>
+  <dt class="text-gray-700">Admin</dt><dd>{{ "Yes" if card.is_admin else "No" }}</dd>
+  <dt class="text-gray-700">Deleted</dt><dd>{{ "Yes" if card.deleted else "No" }}</dd>
+  <dt class="text-gray-700">Store</dt><dd>{{ card.store_name or "None" }}</dd>
+</dl>
+{% elif searched %}
+<p class="mt-6 text-sm text-gray-700">No user has that email.</p>
+{% endif %}
+{% endblock %}

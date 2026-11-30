@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Addresses{% endblock %}
+{% block main %}
+{{ ui.section_title("Addresses") }}
+<div class="grid gap-6 lg:grid-cols-2">
+  <ul class="space-y-3">
+    {% for address in addresses %}
+    <li class="card flex items-start justify-between gap-3 p-4 text-sm">
+      <span><strong>{{ address.name }}</strong> <span class="badge bg-gray-100 text-gray-800">{{ address.label }}</span><br>{{ address.line }}, {{ address.city }} {{ address.pin_code }}<br>Mobile {{ address.phone }}</span>
+      {{ ui.post_button("/account/addresses/" ~ address.id ~ "/delete", "Remove", form_key, "btn-ghost") }}
+    </li>
+    {% else %}
+    <li class="text-sm text-gray-700">No saved addresses yet.</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="/account/addresses" class="card grid gap-4 p-4 sm:grid-cols-2">
+    <h2 class="text-sm font-bold uppercase tracking-wide sm:col-span-2">Add an address</h2>
+    <div class="sm:col-span-2">{{ ui.error(error) }}</div>
+    {{ ui.field("name", "Full name", value=values.get("name", ""), required=True, autocomplete="name", maxlength=80) }}
+    {{ ui.field("phone", "Mobile number", value=values.get("phone", ""), type="tel", required=True, autocomplete="tel", maxlength=20) }}
+    <div class="sm:col-span-2">{{ ui.field("line", "Address (house, street, area)", value=values.get("line", ""), required=True, autocomplete="street-address", maxlength=300) }}</div>
+    {{ ui.field("city", "City", value=values.get("city", ""), required=True, autocomplete="address-level2", maxlength=80) }}
+    {{ ui.field("pin_code", "PIN code", value=values.get("pin_code", ""), required=True, autocomplete="postal-code", inputmode="numeric", maxlength=6) }}
+    {{ ui.field("label", "Save as", value=values.get("label", "Home"), required=True, maxlength=30) }}
+    <div class="sm:col-span-2"><button class="btn-primary">Save address</button></div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% import "ui.html" as ui %}
+<section id="results" aria-live="polite" aria-label="Products">
+  {% if page["items"] %}
+  <div id="grid" class="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 xl:grid-cols-4">
+    {% for item in page["items"] %}{{ ui.product_card(item) }}{% endfor %}
+  </div>
+  {% include "shop/_load_more.html" %}
+  {% else %}
+  {{ ui.empty("No products match", "Try removing a filter or searching for something else.") }}
+  {% endif %}
+</section>

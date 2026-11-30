@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <nav aria-label="Breadcrumb" class="text-xs text-gray-700"><a href="/" class="link">Home</a> / <span>{{ title }}</span></nav>
+    <h1 class="mt-1 text-xl font-bold sm:text-2xl">{{ title }}</h1>
+  </div>
+</div>
+<form id="filters" action="{{ request.url.path }}" method="get" hx-get="{{ request.url.path }}" hx-target="#results" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change, submit" class="grid gap-6 lg:grid-cols-[240px_1fr]">
+  {% if request.query_params.get("q") %}<input type="hidden" name="q" value="{{ request.query_params.get('q') }}">{% endif %}
+  <details class="card self-start p-4 lg:open:block" open>
+    <summary class="cursor-pointer text-sm font-bold uppercase tracking-wide">Filters</summary>
+    <div class="mt-4 space-y-5 text-sm">
+      <fieldset>
+        <legend class="mb-2 font-semibold">Sort by</legend>
+        {% set sort = request.query_params.get("sort", "relevance" if request.query_params.get("q") else "newest") %}
+        <select name="sort" class="field py-2" aria-label="Sort by">
+          {% if request.query_params.get("q") %}<option value="relevance"{% if sort == "relevance" %} selected{% endif %}>Relevance</option>{% endif %}
+          <option value="newest"{% if sort == "newest" %} selected{% endif %}>Newest</option>
+          <option value="price"{% if sort == "price" %} selected{% endif %}>Price: low to high</option>
+        </select>
+      </fieldset>
+      {% if visit.pin %}
+      <label class="flex items-center gap-2"><input type="checkbox" name="near" value="1" class="h-5 w-5 accent-brand-700"{% if near %} checked{% endif %}> Stores near {{ visit.pin }}</label>
+      {% endif %}
+      <fieldset>
+        <legend class="mb-2 font-semibold">Price (₹)</legend>
+        <div class="flex items-center gap-2">
+          <label class="sr-only" for="f-min">Minimum price</label>
+          <input id="f-min" name="min" inputmode="numeric" value="{{ request.query_params.get('min', '') }}" placeholder="Min" class="field py-2">
+          <span aria-hidden="true">–</span>
+          <label class="sr-only" for="f-max">Maximum price</label>
+          <input id="f-max" name="max" inputmode="numeric" value="{{ request.query_params.get('max', '') }}" placeholder="Max" class="field py-2">
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend class="mb-2 font-semibold">Size</legend>
+        <div class="flex flex-wrap gap-2">
+          {% for size in sizes %}
+          <label class="chip has-[:checked]:chip-on"><input type="checkbox" name="size" value="{{ size }}" class="sr-only"{% if size in request.query_params.getlist("size") %} checked{% endif %}>{{ size }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend class="mb-2 font-semibold">Colour</legend>
+        <div class="grid grid-cols-2 gap-1">
+          {% for name in COLOURS %}
+          <label class="flex min-h-9 items-center gap-2"><input type="checkbox" name="colour" value="{{ name }}" class="h-4 w-4 accent-brand-700"{% if name in request.query_params.getlist("colour") %} checked{% endif %}><span class="swatch swatch-{{ name }}" aria-hidden="true"></span>{{ name | capitalize }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend class="mb-2 font-semibold">Fabric</legend>
+        <div class="grid grid-cols-2 gap-1">
+          {% for name in FABRICS %}
+          <label class="flex min-h-9 items-center gap-2"><input type="checkbox" name="fabric" value="{{ name }}" class="h-4 w-4 accent-brand-700"{% if name in request.query_params.getlist("fabric") %} checked{% endif %}>{{ name | capitalize }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <div class="flex gap-2">
+        <button type="submit" class="btn-primary flex-1">Apply</button>
+        <a href="{{ request.url.path }}{% if request.query_params.get('q') %}?q={{ request.query_params.get('q') | urlquote }}{% endif %}" class="btn-outline">Clear</a>
+      </div>
+    </div>
+  </details>
+  {% include "shop/_results.html" %}
+</form>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Payouts{% endblock %}
+{% block panel %}
+{{ ui.section_title("Payouts", "Orders are paid out after the 7-day return window, minus fees and refunds.") }}
+<div class="grid gap-3 sm:grid-cols-2">
+  <div class="card p-4"><p class="text-sm text-gray-700">Ready for the next payout</p><p class="text-2xl font-bold">{{ statement.ready_paise | rupees }}</p><p class="text-xs text-gray-700">{{ statement.ready_orders }} order(s)</p></div>
+  <div class="card p-4"><p class="text-sm text-gray-700">Paid out so far</p><p class="text-2xl font-bold">{{ statement.paid_out_paise | rupees }}</p></div>
+</div>
+<h2 class="mb-2 mt-6 text-sm font-bold uppercase tracking-wide">History</h2>
+{% if statement.payouts %}
+<ul class="divide-y divide-gray-200 rounded-lg border border-gray-200">
+  {% for payout in statement.payouts %}
+  <li class="flex items-center justify-between p-3 text-sm"><span>{{ payout.created_at | day }} · {{ payout.orders }} order(s)</span><span class="flex items-center gap-2">{{ payout.amount_paise | rupees }} {{ ui.status_badge(payout.status) }}</span></li>
+  {% endfor %}
+</ul>
+{% else %}<p class="text-sm text-gray-700">No payouts yet.</p>{% endif %}
+{% endblock %}

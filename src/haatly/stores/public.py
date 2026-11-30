@@ -1,3 +1,5 @@
+from haatly.stores.adapters.admin_desk import SqlAdminUnitOfWorkFactory
+from haatly.stores.adapters.admin_desk import router as admin_desk_router
 from haatly.stores.adapters.routes import (
     AdminContextDep,
     ContextDep,
@@ -14,16 +16,19 @@ from haatly.stores.adapters.unit_of_work import (
     SqlStoresUnitOfWork,
     SqlStoresUnitOfWorkFactory,
 )
+from haatly.stores.app.admin_desk import AdminDesk
 from haatly.stores.app.callers import Callers
 from haatly.stores.app.stores import Stores
 from haatly.stores.domain.model import PriceVisibility, Store, StoreChanges, StoreStatus
 
 __all__ = [
     "AdminContextDep",
+    "AdminDesk",
     "Callers",
     "ContextDep",
     "PriceVisibility",
     "SellerContextDep",
+    "SqlAdminUnitOfWorkFactory",
     "SqlCallerUnitOfWorkFactory",
     "SqlStoresUnitOfWork",
     "SqlStoresUnitOfWorkFactory",
@@ -32,6 +37,7 @@ __all__ = [
     "StoreStatus",
     "Stores",
     "UserContextDep",
+    "admin_desk_router",
     "current_context",
     "store_fee_router",
     "stores_metadata",

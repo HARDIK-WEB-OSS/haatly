@@ -1,0 +1,18 @@
+{% extends "admin/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Audit log{% endblock %}
+{% block panel %}
+{{ ui.section_title("Audit log", "Newest first. Append-only.") }}
+{% if rows %}
+<div class="overflow-x-auto rounded-lg border border-gray-200">
+  <table class="w-full text-left text-sm">
+    <thead class="bg-gray-50 text-xs uppercase text-gray-700"><tr><th class="p-3">When</th><th class="p-3">Who</th><th class="p-3">Action</th><th class="p-3">Subject</th></tr></thead>
+    <tbody class="divide-y divide-gray-200">
+      {% for row in rows %}<tr><td class="whitespace-nowrap p-3">{{ row.occurred_at[:19] | replace("T", " ") }}</td><td class="p-3">{{ row.actor_role }}</td><td class="p-3">{{ row.action }}</td><td class="p-3 font-mono text-xs">{{ row.subject_type }} {{ row.subject_id[:8] }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% set last = rows[-1] %}
+{% if rows | length >= 50 %}<p class="mt-4 text-center"><a class="btn-outline" href="/admin/audit?before_at={{ last.occurred_at | urlquote }}&before_id={{ last.id }}">Older entries</a></p>{% endif %}
+{% else %}<p class="text-sm text-gray-700">No entries.</p>{% endif %}
+{% endblock %}

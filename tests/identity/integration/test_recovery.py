@@ -316,10 +316,14 @@ async def test_the_privacy_and_account_pages(api: Api) -> None:
         assert 'href="mailto:support@localhost"' in page.text
         assert "the Haatly team" in page.text
     for action in ("verify", "reset"):
-        page = await api.call("GET", f"/account/{action}")
+        page = await api.call("GET", f"/account/{action}?token=abc")
         assert page.status_code == 200
-        assert f'data-action="{action}"' in page.text
-    assert (await api.call("GET", "/account/delete")).status_code == 404
-    script = await api.call("GET", "/static/account.js")
+        assert 'name="token" value="abc"' in page.text
+    deletion = await api.call("GET", "/account/delete")
+    assert (deletion.status_code, deletion.headers["location"]) == (
+        303,
+        "/login?next=%2Faccount%2Fdelete",
+    )
+    script = await api.call("GET", "/static/app.js")
     assert script.status_code == 200
     assert "javascript" in script.headers["content-type"]

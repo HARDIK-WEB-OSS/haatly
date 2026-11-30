@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Orders{% endblock %}
+{% block main %}
+{{ ui.section_title("Orders") }}
+{% if page["items"] %}
+<ul class="space-y-3">
+  {% for order in page["items"] %}
+  <li>
+    <a href="/orders/{{ order.id }}" class="card flex flex-wrap items-center justify-between gap-3 p-4 hover:border-gray-500">
+      <span class="text-sm"><strong>Order {{ order.id[:8] }}</strong> · {{ order.placed_at | day }}<br><span class="text-gray-700">{{ order.lines | length }} item(s) · {{ order.total_paise | rupees }}</span></span>
+      {{ ui.status_badge(order.status) }}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% if page["next"] %}<p class="mt-6 text-center"><a class="btn-outline" href="/orders?after={{ page['next'] | urlquote }}">Older orders</a></p>{% endif %}
+{% else %}
+{{ ui.empty("No orders yet", "When you buy something, it shows up here.", "/", "Start shopping") }}
+{% endif %}
+{% endblock %}

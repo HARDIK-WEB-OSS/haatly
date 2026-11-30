@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Delivery address{% endblock %}
+{% block main %}
+{{ ui.section_title("Delivery address", "One order is placed with each store in your bag.") }}
+{% set messages = {"address": "Check the address: name, a 10-digit mobile number, the address, city and a 6-digit PIN code.", "out_of_stock": "Something in your bag just sold out. Your bag was not charged.", "limit_reached": "You can have 3 unpaid orders and at most 10 of one item at a time. Pay or cancel an order first.", "invalid_checkout": "Something in your bag cannot be bought right now."} %}
+{{ ui.error(messages.get(error, "We could not place the order. Try again." if error else "")) }}
+<form method="post" action="/checkout" class="mt-4 grid gap-6 lg:grid-cols-[1fr_320px]">
+  {{ ui.hidden_key(form_key) }}
+  <fieldset class="space-y-3">
+    <legend class="sr-only">Choose an address</legend>
+    {% for address in addresses %}
+    <label class="card flex cursor-pointer gap-3 p-4 has-[:checked]:border-brand-700">
+      <input type="radio" name="address_id" value="{{ address.id }}" class="mt-1 h-5 w-5 accent-brand-700"{% if loop.first %} checked{% endif %}>
+      <span class="text-sm"><strong>{{ address.name }}</strong> <span class="badge bg-gray-100 text-gray-800">{{ address.label }}</span><br>{{ address.line }}, {{ address.city }} {{ address.pin_code }}<br>Mobile {{ address.phone }}</span>
+    </label>
+    {% endfor %}
+    <label class="card flex cursor-pointer gap-3 p-4 has-[:checked]:border-brand-700">
+      <input type="radio" name="address_id" value="new" class="mt-1 h-5 w-5 accent-brand-700"{% if not addresses %} checked{% endif %}>
+      <span class="text-sm font-semibold">Add a new address</span>
+    </label>
+    <div class="card grid gap-4 p-4 sm:grid-cols-2">
+      {{ ui.field("name", "Full name", autocomplete="name", maxlength=80) }}
+      {{ ui.field("phone", "Mobile number", type="tel", autocomplete="tel", inputmode="tel", maxlength=20) }}
+      <div class="sm:col-span-2">{{ ui.field("line", "Address (house, street, area)", autocomplete="street-address", maxlength=300) }}</div>
+      {{ ui.field("city", "City", autocomplete="address-level2", maxlength=80) }}
+      {{ ui.field("pin_code", "PIN code", autocomplete="postal-code", inputmode="numeric", maxlength=6) }}
+      {{ ui.field("label", "Save as (Home, Work)", value="Home", maxlength=30) }}
+    </div>
+  </fieldset>
+  <aside class="card h-fit p-4">
+    <h2 class="text-sm font-bold uppercase tracking-wide">Summary</h2>
+    <ul class="mt-3 space-y-2 text-sm">
+      {% for group in groups %}<li class="flex justify-between"><span>{{ group.store_name }}</span><span>{{ group.total_paise | rupees }}</span></li>{% endfor %}
+    </ul>
+    <p class="mt-3 flex justify-between border-t border-gray-200 pt-3 font-bold"><span>Total</span><span>{{ total | rupees }}</span></p>
+    <button type="submit" class="btn-primary mt-4 w-full">Continue to payment</button>
+    <p class="mt-2 text-xs text-gray-700">Items are held for 10 minutes while you pay.</p>
+  </aside>
+</form>
+{% endblock %}

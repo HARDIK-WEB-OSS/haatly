@@ -1,0 +1,51 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Order {{ order.id[:8] }}{% endblock %}
+{% block panel %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+  <h1 class="text-xl font-bold">Order {{ order.id[:8] }}</h1>
+  {{ ui.status_badge(order.status) }}
+</div>
+{{ ui.error({"invalid_transition": "That step is not possible for this order now.", "validation_error": "Check the amount."}.get(error, "Something went wrong." if error else "")) }}
+<div class="grid gap-6 xl:grid-cols-[1fr_300px]">
+  <div class="space-y-6">
+    <section class="card p-4">
+      <ul class="divide-y divide-gray-200 text-sm">
+        {% for line in order.lines %}<li class="flex justify-between py-2"><span>{{ line.label }} × {{ line.quantity }}</span><span>{{ (line.unit_price_paise * line.quantity) | rupees }}</span></li>{% endfor %}
+      </ul>
+      <p class="mt-2 flex justify-between border-t border-gray-200 pt-2 font-bold"><span>Total</span><span>{{ order.total_paise | rupees }}</span></p>
+      <h2 class="mt-4 text-sm font-bold uppercase tracking-wide">Deliver to</h2>
+      <p class="mt-1 text-sm">{{ order.delivery_address }}</p>
+    </section>
+    <section class="card p-4">
+      <h2 class="text-sm font-bold uppercase tracking-wide">Status</h2>
+      <ol class="mt-3 space-y-2 text-sm">{% for event in events %}<li><strong>{{ event.status | status }}</strong> <span class="text-gray-700">{{ event.at | day }}{% if event.reason %} · {{ event.reason | status }}{% endif %}</span></li>{% endfor %}</ol>
+    </section>
+  </div>
+  <aside class="space-y-4">
+    {% if order.status == "paid" %}
+    {{ ui.post_button("/seller/orders/" ~ order.id ~ "/ship", "Mark shipped", form_key, "btn-primary w-full") }}
+    <form method="post" action="/seller/orders/{{ order.id }}/refund" class="card space-y-2 p-4">
+      {{ ui.hidden_key(form_key ~ "r") }}
+      <h2 class="text-sm font-bold uppercase tracking-wide">Cancel and refund</h2>
+      <input type="hidden" name="amount" value="{{ '%d.%02d' | format(order.total_paise // 100, order.total_paise % 100) }}">
+      <input type="hidden" name="reason" value="cancelled_by_seller">
+      <p class="text-xs text-gray-700">Refunds the full {{ order.total_paise | rupees }} to the buyer.</p>
+      <button class="btn-outline w-full" data-confirm="Cancel this order and refund the buyer?">Cancel with refund</button>
+    </form>
+    {% endif %}
+    {% if order.status == "shipped" %}{{ ui.post_button("/seller/orders/" ~ order.id ~ "/deliver", "Mark delivered", form_key, "btn-primary w-full") }}{% endif %}
+    {% if order.status in ("shipped", "delivered") %}
+    <form method="post" action="/seller/orders/{{ order.id }}/refund" class="card space-y-2 p-4">
+      {{ ui.hidden_key(form_key ~ "p") }}
+      <h2 class="text-sm font-bold uppercase tracking-wide">Partial refund</h2>
+      {{ ui.field("amount", "Amount (₹)", inputmode="decimal", required=True) }}
+      {{ ui.field("reason", "Reason", required=True, maxlength=200) }}
+      <button class="btn-outline w-full">Refund</button>
+    </form>
+    {% endif %}
+    {% if payment %}<section class="card p-4 text-sm"><h2 class="font-bold uppercase tracking-wide">Payment</h2><p class="mt-2">{{ ui.status_badge(payment.status) }} {{ payment.amount_paise | rupees }}</p></section>{% endif %}
+    {% if returned %}<section class="card p-4 text-sm"><h2 class="font-bold uppercase tracking-wide">Return</h2><p class="mt-2">{{ ui.status_badge(returned.status) }}</p><p class="mt-1 text-gray-700">{{ returned.reason }}</p><a class="link mt-2 inline-block" href="/seller/returns">Manage returns</a></section>{% endif %}
+  </aside>
+</div>
+{% endblock %}

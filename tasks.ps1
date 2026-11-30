@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('setup', 'env', 'up', 'down', 'migrate', 'migrate-roundtrip', 'test', 'lint', 'typecheck', 'audit', 'check', 'run-api', 'run-worker', 'smoke', 'hooks', 'make-admin', 'import-pins')]
+    [ValidateSet('setup', 'env', 'up', 'down', 'migrate', 'migrate-roundtrip', 'test', 'lint', 'typecheck', 'audit', 'check', 'run-api', 'run-worker', 'smoke', 'hooks', 'make-admin', 'import-pins', 'css', 'icons', 'e2e', 'android-build')]
     [string]$Task = 'check',
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$Rest = @()
@@ -262,6 +262,24 @@ function Invoke-ImportPins {
     Invoke-Uv @('python', '-m', 'haatly.discovery.adapters.pin_import', $Rest[0])
 }
 
+function Invoke-E2e {
+    Assert-AppStackStopped
+    Remove-LeftoverTestContainers
+    Invoke-Uv (@('pytest', '-m', 'e2e', 'tests/e2e') + $Rest)
+}
+
+function Invoke-AndroidBuild {
+    Invoke-Uv @('python', 'tools/android_build.py')
+}
+
+function Invoke-Css {
+    Invoke-Uv @('python', 'tools/build_css.py')
+}
+
+function Invoke-Icons {
+    Invoke-Uv @('python', 'tools/make_icons.py')
+}
+
 function Invoke-Smoke {
     $env:API_UPSTREAM = 'api:8000'
     try {
@@ -295,6 +313,10 @@ switch ($Task) {
     'run-api' { Invoke-RunApi }
     'run-worker' { Invoke-RunWorker }
     'smoke' { Invoke-Smoke }
+    'css' { Invoke-Css }
+    'android-build' { Invoke-AndroidBuild }
+    'e2e' { Invoke-E2e }
+    'icons' { Invoke-Icons }
     'hooks' { Invoke-Hooks }
     'make-admin' { Invoke-MakeAdmin }
     'import-pins' { Invoke-ImportPins }

@@ -1,0 +1,33 @@
+{% extends "admin/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Stores{% endblock %}
+{% block panel %}
+{{ ui.section_title("Stores") }}
+<nav aria-label="Store status" class="mb-4 flex gap-2">
+  {% for status in statuses %}<a href="/admin?status={{ status }}" class="{{ 'chip-on' if status == wanted else 'chip' }}">{{ status | status }}</a>{% endfor %}
+</nav>
+{% if page["items"] %}
+<ul class="space-y-3">
+  {% for store in page["items"] %}
+  <li class="card space-y-3 p-4 text-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span><strong>{{ store.name }}</strong> <span class="text-gray-700">/{{ store.slug }}</span> {{ ui.status_badge(store.status) }}</span>
+      <span class="flex gap-2">
+        {% if store.status == "pending" %}<form method="post" action="/admin/stores/{{ store.id }}/approve"><input type="hidden" name="status" value="{{ wanted }}"><button class="btn-primary min-h-9">Approve</button></form>{% endif %}
+        {% if store.status == "active" %}<form method="post" action="/admin/stores/{{ store.id }}/suspend"><input type="hidden" name="status" value="{{ wanted }}"><button class="btn-outline min-h-9" data-confirm="Suspend this store?">Suspend</button></form>{% endif %}
+        {% if store.status == "suspended" %}<form method="post" action="/admin/stores/{{ store.id }}/reinstate"><input type="hidden" name="status" value="{{ wanted }}"><button class="btn-outline min-h-9">Reinstate</button></form>{% endif %}
+      </span>
+    </div>
+    <p class="text-gray-700">{{ store.description }}</p>
+    <form method="post" action="/admin/stores/{{ store.id }}/fee" class="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="status" value="{{ wanted }}">
+      <div><label class="label" for="fee-{{ store.id }}">Platform fee (basis points)</label><input id="fee-{{ store.id }}" name="platform_fee_bps" type="number" min="0" max="10000" value="{{ store.platform_fee_bps }}" class="field w-32 py-2"></div>
+      <button class="btn-outline min-h-11">Set fee</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ ui.empty("No " ~ wanted ~ " stores", "Nothing to review here.") }}
+{% endif %}
+{% endblock %}

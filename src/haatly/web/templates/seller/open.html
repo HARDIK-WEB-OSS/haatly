@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Open your store{% endblock %}
+{% block main %}
+<div class="mx-auto max-w-md">
+  {{ ui.section_title("Open your store", "An administrator reviews every store before it can publish.") }}
+  {{ ui.error(error) }}
+  <form method="post" action="/sell" class="mt-4 space-y-4">
+    {{ ui.hidden_key(form_key) }}
+    {{ ui.field("name", "Store name", value=values.get("name", ""), required=True, maxlength=80) }}
+    {{ ui.field("slug", "Store address", value=values.get("slug", ""), required=True, maxlength=40, hint="Lowercase letters, numbers and dashes, like meera-handlooms.", pattern="[a-z0-9][a-z0-9-]{2,39}") }}
+    <button class="btn-primary w-full">Open store</button>
+  </form>
+</div>
+{% endblock %}

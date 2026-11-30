@@ -1,0 +1,139 @@
+@import "tailwindcss";
+@source "../templates";
+@source "../static/app.js";
+
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --color-brand-50: #fdf2f8;
+  --color-brand-100: #fce7f3;
+  --color-brand-600: #c0266d;
+  --color-brand-700: #a3155a;
+  --color-brand-800: #85104a;
+  --color-ink: #1f2430;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-white text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-700;
+  }
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply btn bg-brand-700 text-white hover:bg-brand-800;
+}
+
+@utility btn-outline {
+  @apply btn border border-gray-300 bg-white text-ink hover:border-gray-500;
+}
+
+@utility btn-ghost {
+  @apply btn text-brand-700 hover:bg-brand-50;
+}
+
+@utility field {
+  @apply block w-full rounded-md border border-gray-300 bg-white px-3 py-2.5 text-base text-ink placeholder:text-gray-500 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-100;
+}
+
+@utility label {
+  @apply mb-1 block text-sm font-medium text-gray-800;
+}
+
+@utility card {
+  @apply rounded-lg border border-gray-200 bg-white;
+}
+
+@utility chip {
+  @apply inline-flex min-h-9 items-center rounded-full border border-gray-300 px-3 text-sm text-gray-800 hover:border-gray-500;
+}
+
+@utility chip-on {
+  @apply chip border-brand-700 bg-brand-50 font-semibold text-brand-800;
+}
+
+@utility badge {
+  @apply inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold;
+}
+
+@utility link {
+  @apply font-medium text-brand-700 underline-offset-2 hover:underline;
+}
+
+@utility zoomable {
+  @apply transition-transform duration-300 hover:scale-150;
+}
+
+@layer components {
+  .swatch {
+    @apply inline-block h-4 w-4 shrink-0 rounded-full border border-gray-300;
+  }
+  .swatch-red {
+    background-color: #c62828;
+  }
+  .swatch-maroon {
+    background-color: #6d1b2b;
+  }
+  .swatch-pink {
+    background-color: #e91e63;
+  }
+  .swatch-orange {
+    background-color: #ef6c00;
+  }
+  .swatch-yellow {
+    background-color: #f9c80e;
+  }
+  .swatch-gold {
+    background-color: #c9a227;
+  }
+  .swatch-green {
+    background-color: #2e7d32;
+  }
+  .swatch-teal {
+    background-color: #00796b;
+  }
+  .swatch-blue {
+    background-color: #1e63c6;
+  }
+  .swatch-navy {
+    background-color: #1a237e;
+  }
+  .swatch-purple {
+    background-color: #6a1b9a;
+  }
+  .swatch-black {
+    background-color: #111111;
+  }
+  .swatch-white {
+    background-color: #ffffff;
+  }
+  .swatch-cream {
+    background-color: #f5ecd7;
+  }
+  .swatch-beige {
+    background-color: #d8c3a5;
+  }
+  .swatch-brown {
+    background-color: #6d4c41;
+  }
+  .swatch-grey {
+    background-color: #8a8a8a;
+  }
+  .swatch-silver {
+    background-color: #c0c0c0;
+  }
+  .swatch-multi {
+    background: linear-gradient(135deg, #c62828, #f9c80e, #1e63c6);
+  }
+}

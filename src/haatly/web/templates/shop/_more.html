@@ -1,0 +1,4 @@
+{% import "ui.html" as ui %}
+{% for item in page["items"] %}{{ ui.product_card(item) }}{% endfor %}
+{% set oob = True %}
+{% include "shop/_load_more.html" %}

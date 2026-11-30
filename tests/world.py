@@ -6,6 +6,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import FastAPI
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from haatly.catalog.public import (
@@ -35,6 +36,7 @@ from haatly.membership.public import (
     SqlMembershipUnitOfWorkFactory,
 )
 from haatly.platform.public import SYSTEM, Clock, SystemClock, Uuid7Source
+from haatly.shopping.public import Address, AddressDraft, SqlShoppingUnitOfWorkFactory
 from haatly.stores.public import (
     PriceVisibility,
     SqlStoresUnitOfWorkFactory,
@@ -104,6 +106,7 @@ class Seeder:
         self.members = SqlMembershipUnitOfWorkFactory(self.engine)
         self.catalog = SqlCatalogUnitOfWorkFactory(self.engine)
         self.discovery = SqlDiscoveryUnitOfWorkFactory(self.engine)
+        self.shopping = SqlShoppingUnitOfWorkFactory(self.engine)
 
     async def user(self, name: str, *, admin: bool = False) -> Actor:
         now = self.clock.now()
@@ -196,6 +199,8 @@ class Seeder:
         title: str | None = None,
         visibility: ProductVisibility = ProductVisibility.PUBLIC,
         status: ProductStatus = ProductStatus.ACTIVE,
+        category: str = "other",
+        fabric: str | None = None,
     ) -> Product:
         product = Product(
             self.ids.new_id(),
@@ -205,10 +210,50 @@ class Seeder:
             visibility,
             status,
             self.clock.now(),
+            category,
+            fabric,
         )
         async with self.catalog(SYSTEM) as uow:
             await uow.products.add(product)
         return product
+
+    async def verified(self, user: Actor) -> None:
+        async with self.engine.begin() as connection:
+            await connection.execute(text("SELECT set_config('app.role', 'system', true)"))
+            await connection.execute(
+                text("UPDATE identity.users SET email_verified_at = :t WHERE id = :u"),
+                {"t": self.clock.now(), "u": user.user_id},
+            )
+
+    async def address(self, user: Actor) -> Address:
+        assert user.user_id is not None
+        now = self.clock.now()
+        draft = AddressDraft("Home", unique("name"), "9876543210", unique("line"), "Pune", "411001")
+        address = Address(self.ids.new_id(), user.user_id, **vars(draft), created_at=now)
+        async with self.shopping(SYSTEM) as uow:
+            await uow.addresses.add(address, now)
+        return address
+
+    async def basket(self, user: Actor, product: Product, variant: Variant) -> None:
+        assert user.user_id is not None
+        now = self.clock.now()
+        rows = {"u": user.user_id, "p": product.id, "s": product.store_id, "v": variant.id}
+        async with self.engine.begin() as connection:
+            await connection.execute(text("SELECT set_config('app.role', 'system', true)"))
+            await connection.execute(
+                text(
+                    "INSERT INTO shopping.wishlist_items (user_id, product_id, store_id, "
+                    "created_at) VALUES (:u, :p, :s, :t)"
+                ),
+                rows | {"t": now},
+            )
+            await connection.execute(
+                text(
+                    "INSERT INTO shopping.cart_lines (user_id, variant_id, store_id, product_id, "
+                    "quantity, created_at, updated_at) VALUES (:u, :v, :s, :p, 1, :t, :t)"
+                ),
+                rows | {"t": now},
+            )
 
     async def image(self, product: Product, owner: Actor) -> ProductImage:
         assert owner.user_id is not None
@@ -228,7 +273,14 @@ class Seeder:
             await uow.images.add(image)
         return image
 
-    async def variant(self, product: Product, price_paise: int) -> Variant:
+    async def variant(
+        self,
+        product: Product,
+        price_paise: int,
+        *,
+        size: str | None = None,
+        colour: str | None = None,
+    ) -> Variant:
         variant = Variant(
             self.ids.new_id(),
             product.store_id,
@@ -237,6 +289,8 @@ class Seeder:
             VariantStatus.ACTIVE,
             price_paise,
             self.clock.now(),
+            size,
+            colour,
         )
         async with self.catalog(SYSTEM) as uow:
             await uow.variants.add(variant)

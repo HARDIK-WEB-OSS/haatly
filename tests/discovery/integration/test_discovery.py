@@ -199,7 +199,12 @@ async def test_a_seller_places_their_store(api: Api, seeder: Seeder) -> None:
     at_pin = await api.call(
         "PUT", "/v1/seller/store/location", token=owner.token, json={"pin_code": "560034"}
     )
-    assert at_pin.json() == {"pin_code": "560034", "latitude": 12.9352, "longitude": 77.6245}
+    assert at_pin.json() == {
+        "pin_code": "560034",
+        "latitude": 12.9352,
+        "longitude": 77.6245,
+        "delivery_radius_km": 10,
+    }
     exact = await api.call(
         "PUT",
         "/v1/seller/store/location",

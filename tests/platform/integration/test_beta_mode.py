@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from haatly.ledger.public import LedgerSettings
 from haatly.main import API_PREFIX, COMMERCE_ROUTERS, create_app
-from haatly.payments.public import checkout_page_router
 from haatly.platform.public import Environment, Settings
+from haatly.web.public import COMMERCE_PAGES
 from haatly.worker import built_worker
 
 pytestmark = pytest.mark.anyio
@@ -20,7 +20,9 @@ pytestmark = pytest.mark.anyio
 PLACEHOLDER = re.compile(r"\{[^}]+\}")
 COMMERCE_MARKERS = (
     "/v1/webhooks/razorpay",
-    "/checkout/{order_id}",
+    "/bag",
+    "/pay",
+    "/seller/orders/{order_id}",
     "/v1/admin/stores/{store_id}/platform-fee",
     "/v1/seller/stock",
     "/v1/orders",
@@ -45,7 +47,9 @@ def concrete(path: str) -> str:
 
 
 def commerce_endpoints(settings: Settings) -> set[tuple[str, str]]:
-    found = router_endpoints(checkout_page_router, "")
+    found: set[tuple[str, str]] = set()
+    for page_router in COMMERCE_PAGES:
+        found |= router_endpoints(page_router, "")
     for router in COMMERCE_ROUTERS:
         found |= router_endpoints(router, API_PREFIX)
     return found

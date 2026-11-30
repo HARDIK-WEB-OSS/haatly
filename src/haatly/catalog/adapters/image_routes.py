@@ -1,8 +1,9 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Request, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 
 from haatly.catalog.app.catalog import CatalogNotFoundError
 from haatly.catalog.app.images import ProductImages
@@ -17,7 +18,13 @@ from haatly.catalog.domain.images import (
     TooManyImagesError,
     image_path,
 )
-from haatly.platform.public import ApiError, ObjectStoreError, examples
+from haatly.platform.public import (
+    ApiError,
+    ObjectStoreError,
+    TenantContext,
+    examples,
+    read_for,
+)
 from haatly.stores.public import ContextDep, SellerContextDep
 
 UPLOAD_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
@@ -168,3 +175,37 @@ async def media(key: KeyPath, width: int, context: ContextDep, images: ImagesDep
     except ObjectStoreError as error:
         raise STORAGE_DOWN from error
     return Response(data, media_type=IMAGE_MEDIA_TYPE, headers=MEDIA_HEADERS)
+
+
+COVERS = text("""
+SELECT DISTINCT ON (product_id) product_id, key
+FROM catalog.product_images
+WHERE product_id = ANY(:ids) AND status = 'ready'
+ORDER BY product_id, position, id
+""")
+
+
+async def covers_for(
+    request: Request, context: TenantContext, product_ids: list[UUID], width: int = 640
+) -> dict[UUID, str]:
+    if not product_ids:
+        return {}
+    rows = await read_for(request, context, COVERS, {"ids": product_ids})
+    return {row.product_id: image_path(row.key, width) for row in rows}
+
+
+@router.get("/products/covers")
+async def covers(
+    request: Request,
+    context: ContextDep,
+    product: Annotated[list[UUID], Query(max_length=60)],
+) -> dict[str, str]:
+    found = await covers_for(request, context, product)
+    return {str(key): value for key, value in found.items()}
+
+
+@router.get("/products/{product_id}/images")
+async def product_images(
+    product_id: UUID, context: ContextDep, images: ImagesDep
+) -> list[ImageOut]:
+    return [ImageOut.of(image) for image in await images.of_products(context, [product_id])]

@@ -1,0 +1,35 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Stock{% endblock %}
+{% block panel %}
+{{ ui.section_title("Stock", "Lowest first. Options with " ~ low ~ " or fewer available are low.") }}
+{{ ui.error("You cannot write down more than is available." if error else "") }}
+{% if rows %}
+<div class="overflow-x-auto rounded-lg border border-gray-200">
+  <table class="w-full text-left text-sm">
+    <thead class="bg-gray-50 text-xs uppercase text-gray-700"><tr><th class="p-3">Product</th><th class="p-3">Option</th><th class="p-3">Available</th><th class="p-3">Change</th></tr></thead>
+    <tbody class="divide-y divide-gray-200">
+      {% for row in rows %}
+      <tr{% if row.level.available <= low %} class="bg-amber-50"{% endif %}>
+        <td class="p-3"><a class="link" href="/seller/products/{{ row.product.id }}">{{ row.product.title }}</a></td>
+        <td class="p-3">{{ row.variant.label }}</td>
+        <td class="p-3 font-bold">{{ row.level.available }}</td>
+        <td class="p-3">
+          <form method="post" action="/seller/variants/{{ row.variant.id }}/stock" class="flex gap-2">
+            {{ ui.hidden_key(form_key ~ row.variant.id[:4]) }}
+            <label class="sr-only" for="k-{{ row.variant.id }}">Change</label>
+            <select id="k-{{ row.variant.id }}" name="kind" class="field w-32 py-1"><option value="receipt">Receive</option><option value="write_down">Write down</option></select>
+            <label class="sr-only" for="q-{{ row.variant.id }}">Quantity</label>
+            <input id="q-{{ row.variant.id }}" name="quantity" type="number" min="1" max="100000" value="1" class="field w-20 py-1">
+            <button class="btn-outline min-h-9">Apply</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+{{ ui.empty("No options yet", "Add products with sizes and prices first.", "/seller/products/new", "Add a product") }}
+{% endif %}
+{% endblock %}

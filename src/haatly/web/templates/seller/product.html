@@ -1,0 +1,86 @@
+{% extends "seller/layout.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ product.title }}{% endblock %}
+{% block panel %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+  <h1 class="text-xl font-bold">{{ product.title }}</h1>
+  {{ ui.status_badge(product.status) }}
+</div>
+{{ ui.error({"validation_error": "Check the values: prices are in rupees, like 1250 or 1250.50.", "insufficient_stock": "You cannot write down more than is available."}.get(error, "Something went wrong. Try again." if error else "")) }}
+
+<section id="images" class="card mt-4 p-4" aria-labelledby="images-title">
+  <h2 id="images-title" class="text-sm font-bold uppercase tracking-wide">Photos</h2>
+  <p class="mt-1 text-xs text-gray-700">JPEG, PNG or WebP up to 5 MB, at least 200 px. Up to 8 photos. The first photo is the cover.</p>
+  <ul class="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+    {% for image in images %}
+    <li class="space-y-1">
+      <img src="{{ image.urls['320'] }}" alt="Photo {{ loop.index }}" class="aspect-[3/4] w-full rounded object-cover" loading="lazy">
+      <div class="flex justify-between">
+        <form method="post" action="/seller/products/{{ product.id }}/images/{{ image.id }}/move"><input type="hidden" name="direction" value="left"><button class="btn-ghost min-h-9 px-2" aria-label="Move photo {{ loop.index }} earlier"{% if loop.first %} disabled{% endif %}>←</button></form>
+        <form method="post" action="/seller/products/{{ product.id }}/images/{{ image.id }}/delete"><button class="btn-ghost min-h-9 px-2 text-red-800" aria-label="Delete photo {{ loop.index }}" data-confirm="Delete this photo?">✕</button></form>
+        <form method="post" action="/seller/products/{{ product.id }}/images/{{ image.id }}/move"><input type="hidden" name="direction" value="right"><button class="btn-ghost min-h-9 px-2" aria-label="Move photo {{ loop.index }} later"{% if loop.last %} disabled{% endif %}>→</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if images | length < 8 %}
+  <div class="mt-4" data-uploader data-product-id="{{ product.id }}">
+    <label for="photo-input" class="label">Add photos</label>
+    <input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" multiple class="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-4 file:py-2 file:font-semibold file:text-brand-800">
+    <p class="mt-2 text-sm text-gray-700" role="status" aria-live="polite" data-upload-status></p>
+  </div>
+  {% endif %}
+</section>
+
+<form method="post" action="/seller/products/{{ product.id }}" class="card mt-6 space-y-4 p-4">
+  <h2 class="text-sm font-bold uppercase tracking-wide">Details</h2>
+  {% with values=product %}{% include "seller/_product_fields.html" %}{% endwith %}
+  {{ ui.select("status", "Status", [("draft", "Draft (hidden)"), ("active", "Active (on sale)"), ("archived", "Archived")], product.status) }}
+  <button class="btn-primary">Save details</button>
+</form>
+
+<section class="card mt-6 p-4" aria-labelledby="options-title">
+  <h2 id="options-title" class="text-sm font-bold uppercase tracking-wide">Sizes, colours and prices</h2>
+  <ul class="mt-3 space-y-4">
+    {% for variant in product.variants %}
+    <li class="rounded-md border border-gray-200 p-3">
+      <form method="post" action="/seller/variants/{{ variant.id }}" class="grid gap-3 sm:grid-cols-5">
+        <input type="hidden" name="product_id" value="{{ product.id }}">
+        <div><label class="label" for="l-{{ variant.id }}">Label</label><input id="l-{{ variant.id }}" name="label" value="{{ variant.label }}" class="field py-2" maxlength="80"></div>
+        <div><label class="label" for="s-{{ variant.id }}">Size</label><input id="s-{{ variant.id }}" name="size" value="{{ variant.size or '' }}" class="field py-2" maxlength="20"></div>
+        <div><label class="label" for="c-{{ variant.id }}">Colour</label><select id="c-{{ variant.id }}" name="colour" class="field py-2"><option value="">None</option>{% for name in COLOURS %}<option value="{{ name }}"{% if variant.colour == name %} selected{% endif %}>{{ name | capitalize }}</option>{% endfor %}</select></div>
+        <div><label class="label" for="p-{{ variant.id }}">Price (₹)</label><input id="p-{{ variant.id }}" name="price" value="{{ '%d.%02d' | format(variant.price_paise // 100, variant.price_paise % 100) }}" inputmode="decimal" class="field py-2"></div>
+        <div class="flex items-end gap-2">
+          <select name="status" class="field py-2" aria-label="Option status"><option value="active"{% if variant.status == "active" %} selected{% endif %}>Active</option><option value="archived"{% if variant.status == "archived" %} selected{% endif %}>Archived</option></select>
+          <button class="btn-outline">Save</button>
+        </div>
+      </form>
+      {% if visit.checkout %}
+      {% set level = levels.get(variant.id, {"available": 0, "on_hand": 0, "held": 0}) %}
+      <div class="mt-3 flex flex-wrap items-end gap-3 border-t border-gray-100 pt-3 text-sm">
+        <p>Available <strong>{{ level.available }}</strong> <span class="text-gray-700">(on hand {{ level.on_hand }}, held {{ level.held }})</span></p>
+        <form method="post" action="/seller/variants/{{ variant.id }}/stock" class="flex items-end gap-2">
+          {{ ui.hidden_key(form_key ~ variant.id[:4]) }}
+          <input type="hidden" name="back" value="/seller/products/{{ product.id }}">
+          <label class="sr-only" for="k-{{ variant.id }}">Change</label>
+          <select id="k-{{ variant.id }}" name="kind" class="field w-36 py-2"><option value="receipt">Receive</option><option value="write_down">Write down</option></select>
+          <label class="sr-only" for="q-{{ variant.id }}">Quantity</label>
+          <input id="q-{{ variant.id }}" name="quantity" type="number" min="1" max="100000" value="1" class="field w-24 py-2">
+          <button class="btn-outline">Apply</button>
+        </form>
+      </div>
+      {% endif %}
+    </li>
+    {% else %}
+    <li class="text-sm text-gray-700">No options yet. Add one below.</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="/seller/products/{{ product.id }}/variants" class="mt-4 grid gap-3 rounded-md bg-gray-50 p-3 sm:grid-cols-5">
+    <div><label class="label" for="nl">Label</label><input id="nl" name="label" class="field py-2" maxlength="80" placeholder="M, Red"></div>
+    <div><label class="label" for="ns">Size</label><input id="ns" name="size" class="field py-2" maxlength="20" placeholder="M"></div>
+    <div><label class="label" for="nc">Colour</label><select id="nc" name="colour" class="field py-2"><option value="">None</option>{% for name in COLOURS %}<option value="{{ name }}">{{ name | capitalize }}</option>{% endfor %}</select></div>
+    <div><label class="label" for="np">Price (₹)</label><input id="np" name="price" inputmode="decimal" required class="field py-2" placeholder="1250"></div>
+    <div class="flex items-end"><button class="btn-primary w-full">Add option</button></div>
+  </form>
+</section>
+{% endblock %}

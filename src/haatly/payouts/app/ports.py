@@ -19,6 +19,23 @@ class Payout:
 
 
 @dataclass(frozen=True)
+class PayoutRecord:
+    id: UUID
+    status: PayoutStatus
+    amount_paise: int
+    created_at: datetime
+    orders: int
+
+
+@dataclass(frozen=True)
+class PayoutStatement:
+    ready_paise: int
+    ready_orders: int
+    paid_out_paise: int
+    payouts: tuple[PayoutRecord, ...]
+
+
+@dataclass(frozen=True)
 class ProviderPayout:
     id: str
     status: str
@@ -49,6 +66,8 @@ class PayoutRepository(Protocol):
     async def store_owner(self, store_id: UUID) -> UUID: ...
 
     async def held_for_store(self, store_id: UUID) -> int: ...
+
+    async def for_store(self, store_id: UUID, limit: int) -> Sequence[PayoutRecord]: ...
 
 
 class PayoutsUnitOfWork(PaymentsUnitOfWork, Protocol):

@@ -2,15 +2,16 @@ from collections.abc import Sequence
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
+from haatly.inventory.app.availability import Availability
 from haatly.inventory.app.ports import StockLevel, VariantNotInStoreError
 from haatly.inventory.app.stock import Stock, StockChange
 from haatly.inventory.domain.model import MAX_QUANTITY, MovementKind
 from haatly.ledger.public import IntentStatus
 from haatly.platform.public import ApiError, Outcome, TenantContext, idempotent
-from haatly.stores.public import SellerContextDep
+from haatly.stores.public import ContextDep, SellerContextDep
 
 Quantity = Annotated[int, Field(gt=0, le=MAX_QUANTITY, strict=True)]
 CHANGE_STATUS = {IntentStatus.APPLIED: status.HTTP_201_CREATED, IntentStatus.PENDING: 202}
@@ -106,3 +107,14 @@ async def write_down_stock(
 @router.get("/seller/stock")
 async def seller_stock(request: Request, context: SellerContextDep) -> Sequence[StockLevelOut]:
     return [StockLevelOut.of(level) for level in await stock_of(request).levels(context)]
+
+
+@router.get("/stock-states")
+async def stock_states(
+    request: Request,
+    context: ContextDep,
+    variant: Annotated[list[UUID], Query(max_length=50)],
+) -> dict[str, str]:
+    availability: Availability = request.app.state.availability
+    states = await availability.states(context, variant)
+    return {str(key): value.value for key, value in states.items()}

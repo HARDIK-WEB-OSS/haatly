@@ -40,6 +40,7 @@ HOUR = timedelta(hours=1)
 REGISTER_PER_IP = RateLimitRule("register.ip", 10, HOUR)
 RESET_PER_IP = RateLimitRule("reset.ip", 10, HOUR)
 RESET_PER_EMAIL = RateLimitRule("reset.email", 5, HOUR)
+VERIFY_RESEND_PER_USER = RateLimitRule("verify.resend", 5, HOUR)
 
 
 class ConsentRequiredError(ValueError):
@@ -133,6 +134,16 @@ class Recovery:
                 raise InvalidTokenError
             await uow.users.set_password_hash(user_id, password_hash, now)
             await uow.sessions.delete_for_user(user_id)
+
+    async def resend_verification(self, user_id: UUID) -> None:
+        await self.limiter.enforce(VERIFY_RESEND_PER_USER, str(user_id))
+        now = self.clock.now()
+        async with self.uow_factory(SYSTEM) as uow:
+            user = await uow.users.get(user_id)
+            if user is None or user.email_verified_at is not None:
+                return
+            token = await self.issue(uow, user.id, TokenPurpose.VERIFY, now)
+        await self.deliver(verification(user.email, self.origin, token))
 
     async def is_verified(self, user_id: UUID) -> bool:
         async with self.uow_factory(SYSTEM) as uow:

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}Choose a new password{% endblock %}
+{% block main %}
+<div class="mx-auto max-w-sm">
+  {{ ui.section_title("Choose a new password", "You will be signed out everywhere.") }}
+  {{ ui.error(error) }}
+  {% if token %}
+  <form method="post" action="/account/reset" class="mt-4 space-y-4">
+    <input type="hidden" name="token" value="{{ token }}">
+    {{ ui.field("new_password", "New password", type="password", required=True, autocomplete="new-password", hint="At least 10 characters.") }}
+    <button type="submit" class="btn-primary w-full">Save password</button>
+  </form>
+  {% else %}
+  {{ ui.error("This link is not complete. Open the link from your email again.") }}
+  {% endif %}
+</div>
+{% endblock %}
