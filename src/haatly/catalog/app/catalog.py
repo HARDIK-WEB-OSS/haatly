@@ -31,6 +31,13 @@ def require_store(context: TenantContext) -> UUID:
     return context.store_id
 
 
+async def own_product(uow: CatalogUnitOfWork, store_id: UUID, product_id: UUID) -> Product:
+    product = await uow.products.get(product_id)
+    if product is None or product.store_id != store_id:
+        raise CatalogNotFoundError
+    return product
+
+
 @dataclass
 class Catalog:
     uow_factory: CatalogUnitOfWorkFactory
@@ -77,8 +84,7 @@ class Catalog:
             self.clock.now(),
         )
         async with self.uow_factory(context) as uow:
-            if await uow.products.get(product_id) is None:
-                raise CatalogNotFoundError
+            await own_product(uow, store_id, product_id)
             await uow.variants.add(variant)
         return variant
 
@@ -109,11 +115,9 @@ class Catalog:
             return await self.with_variants(uow, await uow.products.for_store(store_id))
 
     async def seller_product(self, context: TenantContext, product_id: UUID) -> SellerProduct:
-        require_store(context)
+        store_id = require_store(context)
         async with self.uow_factory(context) as uow:
-            product = await uow.products.get(product_id)
-            if product is None:
-                raise CatalogNotFoundError
+            product = await own_product(uow, store_id, product_id)
             return (await self.with_variants(uow, [product]))[0]
 
     async def storefront(

@@ -6,7 +6,13 @@
 {$HAATLY_DOMAIN} {
 	encode zstd gzip
 
-	request_body {
+	@image_upload path_regexp image_upload ^/v1/seller/products/[^/]+/images$
+	request_body @image_upload {
+		max_size 6MB
+	}
+
+	@other_bodies not path_regexp ^/v1/seller/products/[^/]+/images$
+	request_body @other_bodies {
 		max_size 1MB
 	}
 

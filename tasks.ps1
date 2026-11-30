@@ -60,7 +60,8 @@ function Invoke-Hooks {
 }
 
 function Invoke-Up {
-    Invoke-Native 'docker' @('compose', 'up', '--detach', '--wait', 'postgres', 'tigerbeetle', 'caddy')
+    Invoke-Native 'docker' @('compose', 'up', '--detach', '--wait', 'postgres', 'tigerbeetle', 'seaweedfs', 'caddy')
+    Invoke-Uv @('haatly-bucket')
 }
 
 function Invoke-Down {

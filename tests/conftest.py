@@ -20,6 +20,7 @@ from haatly.platform.public import (
     DbRole,
     Environment,
     MemoryEmailSender,
+    MemoryObjectStore,
     Settings,
     SqlUnitOfWorkFactory,
     create_engine,
@@ -60,6 +61,7 @@ TRUNCATED_TABLES = (
     "discovery.store_locations",
     "discovery.pin_codes",
     "discovery.pin_imports",
+    "catalog.product_images",
     "catalog.product_search",
     "catalog.variant_prices",
     "catalog.variants",
@@ -197,7 +199,9 @@ async def api(
         migrated,
         ledger=ledger_settings,
         payments=payment_settings,
-        adapters=Adapters(provider=FakeRazorpay(), email=MemoryEmailSender()),
+        adapters=Adapters(
+            provider=FakeRazorpay(), email=MemoryEmailSender(), objects=MemoryObjectStore()
+        ),
     )
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with (

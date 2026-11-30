@@ -6,7 +6,14 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from haatly.catalog.public import Catalog, SqlCatalogUnitOfWorkFactory, catalog_router
+from haatly.catalog.public import (
+    Catalog,
+    SqlCatalogUnitOfWorkFactory,
+    catalog_router,
+    images_router,
+    media_router,
+    product_images,
+)
 from haatly.discovery.public import Discovery, SqlDiscoveryUnitOfWorkFactory, discovery_router
 from haatly.identity.public import (
     Accounts,
@@ -41,6 +48,8 @@ from haatly.platform.public import (
     EmailSender,
     EmailSettings,
     IdempotencyGate,
+    ObjectStore,
+    ObjectStoreSettings,
     OriginCheckMiddleware,
     RateLimiter,
     RequestIdMiddleware,
@@ -52,6 +61,7 @@ from haatly.platform.public import (
     create_engine,
     database_url,
     email_sender,
+    open_object_store,
     register_error_handlers,
 )
 from haatly.platform.public import router as platform_router
@@ -127,9 +137,17 @@ async def provider_for(
 class Adapters:
     provider: PaymentProvider | None = None
     email: EmailSender | None = None
+    objects: ObjectStore | None = None
 
 
-CORE_ROUTERS = (identity_router, stores_router, membership_router, catalog_router, discovery_router)
+CORE_ROUTERS = (
+    identity_router,
+    stores_router,
+    membership_router,
+    catalog_router,
+    images_router,
+    discovery_router,
+)
 COMMERCE_ROUTERS = (
     inventory_router,
     ordering_router,
@@ -163,6 +181,7 @@ async def commerce_attached(
 def include_routes(app: FastAPI, checkout: bool) -> None:
     app.include_router(platform_router)
     app.include_router(identity_pages_router)
+    app.include_router(media_router)
     versioned = CORE_ROUTERS + (COMMERCE_ROUTERS if checkout else ())
     if checkout:
         app.include_router(checkout_page_router)
@@ -191,8 +210,11 @@ def create_app(
             resolved_ledger = ledger or LedgerSettings()
             async with (
                 open_tigerbeetle(resolved_ledger) as gateway,
+                open_object_store(ObjectStoreSettings(), chosen.objects) as objects,
                 commerce_attached(started, gateway, resolved_ledger, plan),
             ):
+                clock = SystemClock()
+                started.state.images = product_images(engine, objects, Uuid7Source(clock), clock)
                 started.state.ledger = gateway
                 started.state.readiness_probes["ledger"] = gateway.is_reachable
                 yield

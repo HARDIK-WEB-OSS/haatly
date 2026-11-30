@@ -36,6 +36,16 @@ from haatly.platform.adapters.http import (
 )
 from haatly.platform.adapters.idempotent_http import IDEMPOTENCY_HEADER, Outcome, idempotent
 from haatly.platform.adapters.logs import JsonFormatter, configure_logging, scrub
+from haatly.platform.adapters.object_store import (
+    InsecureObjectStoreSettingsError,
+    MemoryObjectStore,
+    ObjectStoreKind,
+    ObjectStoreSettings,
+    S3ObjectStore,
+    SigV4,
+    ensure_bucket,
+    open_object_store,
+)
 from haatly.platform.adapters.postgres_signals import PgLeaderLock, PgWakeup
 from haatly.platform.adapters.retention import prune_platform
 from haatly.platform.adapters.routes import router
@@ -74,6 +84,7 @@ from haatly.platform.domain.idempotency import (
     StoredResponse,
 )
 from haatly.platform.domain.jobs import Job, JsonObject, NewJob
+from haatly.platform.domain.objects import ObjectNotFoundError, ObjectStore, ObjectStoreError
 from haatly.platform.domain.pagination import (
     Cursor,
     InvalidCursorError,
@@ -113,6 +124,7 @@ __all__ = [
     "IdempotencyGate",
     "InFlight",
     "InsecureEmailSettingsError",
+    "InsecureObjectStoreSettingsError",
     "InsecureProductionSettingsError",
     "InvalidCursorError",
     "InvalidIdempotencyKeyError",
@@ -123,10 +135,16 @@ __all__ = [
     "JsonFormatter",
     "JsonObject",
     "MemoryEmailSender",
+    "MemoryObjectStore",
     "NewEvent",
     "NewJob",
     "NonBlank",
     "NulStripped",
+    "ObjectNotFoundError",
+    "ObjectStore",
+    "ObjectStoreError",
+    "ObjectStoreKind",
+    "ObjectStoreSettings",
     "OriginCheckMiddleware",
     "OutboxEvent",
     "OutboxRelay",
@@ -145,8 +163,10 @@ __all__ = [
     "RateLimiter",
     "Replay",
     "RequestIdMiddleware",
+    "S3ObjectStore",
     "Scheduler",
     "Settings",
+    "SigV4",
     "SmtpEmailSender",
     "SqlUnitOfWork",
     "SqlUnitOfWorkFactory",
@@ -167,12 +187,14 @@ __all__ = [
     "email_sender",
     "encode_cursor",
     "enqueue_job",
+    "ensure_bucket",
     "examples",
     "hash_token",
     "idempotent",
     "is_unique_violation",
     "list_dead_jobs",
     "module_metadata",
+    "open_object_store",
     "page_after",
     "page_body",
     "page_of",

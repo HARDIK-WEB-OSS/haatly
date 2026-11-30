@@ -14,6 +14,7 @@ from haatly.platform.domain.clock import Clock
 from haatly.platform.domain.email import EmailMessage, EmailSender
 from haatly.platform.domain.events import NewEvent, OutboxEvent
 from haatly.platform.domain.jobs import Job, JsonObject, NewJob
+from haatly.platform.domain.objects import ObjectNotFoundError, ObjectStore, ObjectStoreError
 from haatly.platform.domain.pagination import (
     Cursor,
     InvalidCursorError,
@@ -43,6 +44,9 @@ __all__ = [
     "JsonObject",
     "NewEvent",
     "NewJob",
+    "ObjectNotFoundError",
+    "ObjectStore",
+    "ObjectStoreError",
     "OutboxEvent",
     "Page",
     "PeriodicTask",

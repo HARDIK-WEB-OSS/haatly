@@ -9,7 +9,9 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from haatly.catalog.public import (
+    ImageStatus,
     Product,
+    ProductImage,
     ProductStatus,
     ProductVisibility,
     SqlCatalogUnitOfWorkFactory,
@@ -58,12 +60,13 @@ class Api:
         token: str | None = None,
         json: Any = None,
         headers: dict[str, str] | None = None,
+        content: bytes | None = None,
     ) -> httpx.Response:
         self.client.cookies.clear()
         sent = {"Origin": self.origin} | (headers or {})
         if token is not None:
             sent["Cookie"] = f"{SESSION_COOKIE}={token}"
-        return await self.client.request(method, path, json=json, headers=sent)
+        return await self.client.request(method, path, json=json, headers=sent, content=content)
 
 
 @dataclass(frozen=True)
@@ -206,6 +209,24 @@ class Seeder:
         async with self.catalog(SYSTEM) as uow:
             await uow.products.add(product)
         return product
+
+    async def image(self, product: Product, owner: Actor) -> ProductImage:
+        assert owner.user_id is not None
+        image = ProductImage(
+            self.ids.new_id(),
+            product.store_id,
+            product.id,
+            secrets.token_urlsafe(24),
+            ImageStatus.READY,
+            0,
+            1280,
+            960,
+            owner.user_id,
+            self.clock.now(),
+        )
+        async with self.catalog(SYSTEM) as uow:
+            await uow.images.add(image)
+        return image
 
     async def variant(self, product: Product, price_paise: int) -> Variant:
         variant = Variant(

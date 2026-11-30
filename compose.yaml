@@ -9,6 +9,10 @@ x-app-environment: &app-environment
   HAATLY_DB_APP_PASSWORD: ${HAATLY_DB_APP_PASSWORD:?set HAATLY_DB_APP_PASSWORD in .env}
   HAATLY_PUBLIC_ORIGIN: ${HAATLY_PUBLIC_ORIGIN:-https://localhost:8443}
   HAATLY_TIGERBEETLE_ADDRESSES: tigerbeetle:3000
+  HAATLY_OBJECT_STORE: s3
+  HAATLY_S3_ENDPOINT: http://seaweedfs:8333
+  HAATLY_S3_ACCESS_KEY: ${HAATLY_S3_ACCESS_KEY:-haatly-dev}
+  HAATLY_S3_SECRET_KEY: ${HAATLY_S3_SECRET_KEY:-haatly-dev-secret}
 
 services:
   postgres:
@@ -45,6 +49,19 @@ services:
       - tigerbeetle-data:/data
       - ./docker/tigerbeetle/start-tigerbeetle.sh:/opt/haatly/start-tigerbeetle.sh:ro
 
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.54
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/haatly/start-seaweedfs.sh"]
+    environment:
+      HAATLY_S3_ACCESS_KEY: ${HAATLY_S3_ACCESS_KEY:-haatly-dev}
+      HAATLY_S3_SECRET_KEY: ${HAATLY_S3_SECRET_KEY:-haatly-dev-secret}
+    ports:
+      - "127.0.0.1:58333:8333"
+    volumes:
+      - seaweedfs-data:/data
+      - ./docker/seaweedfs/start-seaweedfs.sh:/opt/haatly/start-seaweedfs.sh:ro
+
   caddy:
     image: caddy:2.10-alpine
     restart: unless-stopped
@@ -71,6 +88,15 @@ services:
       postgres:
         condition: service_healthy
 
+  bucket:
+    profiles: ["app"]
+    image: haatly:dev
+    command: ["haatly-bucket"]
+    environment: *app-environment
+    depends_on:
+      seaweedfs:
+        condition: service_started
+
   api:
     profiles: ["app"]
     image: haatly:dev
@@ -93,6 +119,8 @@ services:
       HAATLY_TRUSTED_PROXIES: 172.30.53.2
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      bucket:
         condition: service_completed_successfully
       tigerbeetle:
         condition: service_started
@@ -126,3 +154,4 @@ volumes:
   postgres-data:
   tigerbeetle-data:
   caddy-data:
+  seaweedfs-data:

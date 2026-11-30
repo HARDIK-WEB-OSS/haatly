@@ -5,6 +5,7 @@ from haatly.catalog.adapters.sql_catalog import (
     SqlStorefrontReader,
     SqlVariantRepository,
 )
+from haatly.catalog.adapters.sql_images import SqlImageRepository
 from haatly.platform.public import SqlUnitOfWork, TenantContext
 
 
@@ -16,6 +17,10 @@ class SqlCatalogUnitOfWork(SqlUnitOfWork):
     @property
     def variants(self) -> SqlVariantRepository:
         return SqlVariantRepository(self.connection)
+
+    @property
+    def images(self) -> SqlImageRepository:
+        return SqlImageRepository(self.connection)
 
     @property
     def storefront(self) -> SqlStorefrontReader:

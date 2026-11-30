@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from haatly.catalog.public import product_images, sweep_task
 from haatly.inventory.public import OnHandProjection, SqlInventoryUnitOfWorkFactory
 from haatly.ledger.public import (
     IntentApplier,
@@ -25,6 +26,8 @@ from haatly.platform.public import (
     EventDelivery,
     JobHandler,
     JobRunner,
+    ObjectStore,
+    ObjectStoreSettings,
     OutboxRelay,
     PeriodicTask,
     PgLeaderLock,
@@ -38,6 +41,7 @@ from haatly.platform.public import (
     configure_logging,
     create_engine,
     database_url,
+    open_object_store,
     plain_dsn,
     unit_random,
 )
@@ -70,7 +74,10 @@ async def commerce_parts(
 
 @asynccontextmanager
 async def built_worker(
-    settings: Settings, ledger: LedgerSettings, payments: PaymentSettings | None
+    settings: Settings,
+    ledger: LedgerSettings,
+    payments: PaymentSettings | None,
+    objects: ObjectStore | None = None,
 ) -> AsyncIterator[Worker]:
     url = database_url(settings, DbRole.APP)
     engine = create_engine(url, pool_size=4)
@@ -83,8 +90,10 @@ async def built_worker(
     wanted = payments if settings.feature_checkout else None
     async with (
         open_tigerbeetle(ledger) as gateway,
+        open_object_store(ObjectStoreSettings(), objects) as store,
         commerce_parts(engine, gateway, ledger, wanted) as (commerce_handlers, commerce_jobs),
     ):
+        images = product_images(engine, store, ids, clock)
         applier = IntentApplier(ledger_uow_factory, gateway, ids, clock)
         reconciler = Reconciler(
             ledger_uow_factory,
@@ -98,9 +107,16 @@ async def built_worker(
             DELIVER_EVENT_JOB: delivery,
             PRUNE_JOB: prune_handler(engine, clock),
         }
-        handlers = core | ledger_job_handlers(applier, reconciler) | commerce_handlers
+        handlers = (
+            core | images.handlers() | ledger_job_handlers(applier, reconciler) | commerce_handlers
+        )
         every = timedelta(seconds=ledger.ledger_reconcile_every_seconds)
-        tasks = (reconcile_task(every), PRUNE_TASK, *commerce_jobs)
+        tasks = (
+            reconcile_task(every),
+            PRUNE_TASK,
+            sweep_task(timedelta(minutes=30)),
+            *commerce_jobs,
+        )
         worker = Worker(
             relay=OutboxRelay(uow_factory, ids, clock, commerce_subscriptions()),
             runner=JobRunner(uow_factory, clock, handlers, unit_random),

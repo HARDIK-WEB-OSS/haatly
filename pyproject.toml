@@ -15,6 +15,7 @@ dependencies = [
     "tigerbeetle==0.17.9",
     "argon2-cffi>=25.1",
     "httpx>=0.28",
+    "pillow>=11.0",
 ]
 
 [dependency-groups]
@@ -32,6 +33,7 @@ dev = [
 
 [project.scripts]
 haatly-worker = "haatly.worker:main"
+haatly-bucket = "haatly.platform.adapters.object_store:make_bucket"
 
 [build-system]
 requires = ["hatchling>=1.27"]

@@ -19,6 +19,12 @@ x-app-environment: &app-environment
   HAATLY_EMAIL_PROVIDER: ${HAATLY_EMAIL_PROVIDER:-postmark}
   HAATLY_EMAIL_FROM: ${HAATLY_EMAIL_FROM:-}
   HAATLY_POSTMARK_SERVER_TOKEN: ${HAATLY_POSTMARK_SERVER_TOKEN:-}
+  HAATLY_OBJECT_STORE: s3
+  HAATLY_S3_ENDPOINT: ${HAATLY_S3_ENDPOINT:-http://seaweedfs:8333}
+  HAATLY_S3_REGION: ${HAATLY_S3_REGION:-us-east-1}
+  HAATLY_S3_BUCKET: ${HAATLY_S3_BUCKET:-haatly-media}
+  HAATLY_S3_ACCESS_KEY: ${HAATLY_S3_ACCESS_KEY:?set HAATLY_S3_ACCESS_KEY}
+  HAATLY_S3_SECRET_KEY: ${HAATLY_S3_SECRET_KEY:?set HAATLY_S3_SECRET_KEY}
 
 x-walg-environment: &walg-environment
   WALG_S3_PREFIX: ${WALG_S3_PREFIX:-}
@@ -101,6 +107,26 @@ services:
       api:
         condition: service_healthy
 
+  seaweedfs:
+    profiles: ["local-s3"]
+    image: chrislusf/seaweedfs:4.54
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/haatly/start-seaweedfs.sh"]
+    environment:
+      HAATLY_S3_ACCESS_KEY: ${HAATLY_S3_ACCESS_KEY:?set HAATLY_S3_ACCESS_KEY}
+      HAATLY_S3_SECRET_KEY: ${HAATLY_S3_SECRET_KEY:?set HAATLY_S3_SECRET_KEY}
+    volumes:
+      - seaweedfs-data:/data
+      - ./docker/seaweedfs/start-seaweedfs.sh:/opt/haatly/start-seaweedfs.sh:ro
+
+  bucket:
+    image: haatly:prod
+    command: ["haatly-bucket"]
+    environment: *app-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   migrate:
     build: .
     image: haatly:prod
@@ -132,6 +158,8 @@ services:
       HAATLY_TRUSTED_PROXIES: 172.30.53.2
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      bucket:
         condition: service_completed_successfully
       tigerbeetle:
         condition: service_started
@@ -166,3 +194,4 @@ volumes:
   tigerbeetle-data:
   caddy-data:
   walg-local:
+  seaweedfs-data:

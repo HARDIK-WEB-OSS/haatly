@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Protocol, Self
 from uuid import UUID
 
+from haatly.catalog.domain.images import ImageStatus, PreparedImage, ProductImage
 from haatly.catalog.domain.model import (
     Product,
     ProductChanges,
@@ -48,7 +49,38 @@ class StorefrontReader(Protocol):
     async def variants(self, product_id: UUID) -> Sequence[ShopVariant]: ...
 
 
+class ImageRepository(Protocol):
+    async def add(self, image: ProductImage) -> None: ...
+
+    async def get(self, image_id: UUID) -> ProductImage | None: ...
+
+    async def by_key(self, key: str) -> ProductImage | None: ...
+
+    async def live_count(self, product_id: UUID) -> int: ...
+
+    async def for_products(self, product_ids: Sequence[UUID]) -> Sequence[ProductImage]: ...
+
+    async def set_status(self, image_id: UUID, status: ImageStatus, now: datetime) -> bool: ...
+
+    async def set_position(self, image_id: UUID, position: int, now: datetime) -> None: ...
+
+    async def remove(self, image_id: UUID) -> None: ...
+
+    async def stale_uploads(self, before: datetime, limit: int) -> Sequence[ProductImage]: ...
+
+
+class ImageProcessor(Protocol):
+    async def prepare(self, data: bytes) -> PreparedImage: ...
+
+
+class ImageKeys(Protocol):
+    def new_key(self) -> str: ...
+
+
 class CatalogUnitOfWork(UnitOfWork, Protocol):
+    @property
+    def images(self) -> ImageRepository: ...
+
     @property
     def products(self) -> ProductRepository: ...
 

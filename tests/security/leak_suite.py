@@ -15,13 +15,22 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.routing import BaseRoute
 
-from haatly.catalog.public import Product, ProductStatus, ProductVisibility, Variant
+from haatly.catalog.public import (
+    IMAGE_WIDTHS,
+    Product,
+    ProductImage,
+    ProductStatus,
+    ProductVisibility,
+    Variant,
+    object_key,
+)
 from haatly.discovery.public import PinCode
 from haatly.identity.domain.model import TokenPurpose
 from haatly.membership.public import Membership, MembershipLevel, MembershipStatus
 from haatly.payments.public import WEBHOOK_PATH, hex_hmac
 from haatly.platform.public import IDEMPOTENCY_HEADER, SYSTEM, SystemClock
 from haatly.stores.public import PriceVisibility, Store, StoreStatus
+from tests.catalog.domain.test_imaging import picture
 from tests.world import ANONYMOUS, PASSWORD, Actor, Api, IssuedInvite, Seeder, unique
 
 FOREIGN_ACTORS = ("other_seller", "other_member", "plain_buyer", "anonymous")
@@ -64,8 +73,10 @@ PLACEHOLDER = re.compile(r"^\{(\w+)\}$")
 STOCKED_UNITS = 10
 WEBHOOK_SECRET = "whsec_test_0123456789"
 WEBHOOK_ROUTE = f"POST /v1{WEBHOOK_PATH}"
+UPLOAD_BYTES = picture(400, 400, "PNG")
 ORDER_ROUTE_MARKERS = ("{order_id}", "/orders", "/checkout", "{return_id}")
 STATIC_FILE = "checkout.js"
+UPLOAD_ROUTE = "POST /v1/seller/products/{product_id}/images"
 TOKEN_ROUTES = {
     "POST /v1/auth/verify": TokenPurpose.VERIFY,
     "POST /v1/auth/password-reset/confirm": TokenPurpose.RESET,
@@ -111,6 +122,7 @@ def route_cases(app: FastAPI) -> list[RouteCase]:
 class Listing:
     product: Product
     variant: Variant
+    image: ProductImage
 
     @property
     def secrets(self) -> set[str]:
@@ -122,6 +134,8 @@ class Listing:
             str(variant.id),
             variant.label,
             str(variant.price_paise),
+            str(self.image.id),
+            self.image.key,
         }
 
 
@@ -210,6 +224,9 @@ class World:
             "invitation_id": str(self.victim.invite.id),
             "product_id": str(shop.members_only.product.id),
             "variant_id": str(shop.members_only.variant.id),
+            "image_id": str(shop.members_only.image.id),
+            "key": shop.members_only.image.key,
+            "width": "320",
             "pin_code": shop.pin.pin_code,
             "order_id": str(uuid4()) if self.orders is None else self.orders.pending,
             "return_id": str(uuid4()),
@@ -261,21 +278,30 @@ def sentinel_price() -> int:
 
 
 async def listing(
-    seeder: Seeder, store: Store, visibility: ProductVisibility, status: ProductStatus
+    seeder: Seeder,
+    store: Store,
+    owner: Actor,
+    visibility: ProductVisibility,
+    status: ProductStatus,
 ) -> Listing:
     product = await seeder.product(
         store, title=unique("secret"), visibility=visibility, status=status
     )
-    return Listing(product, await seeder.variant(product, sentinel_price()))
+    variant = await seeder.variant(product, sentinel_price())
+    return Listing(product, variant, await seeder.image(product, owner))
 
 
-async def build_shop(seeder: Seeder, store: Store, pin: tuple[str, float, float]) -> Shop:
+async def build_shop(
+    seeder: Seeder, store: Store, owner: Actor, pin: tuple[str, float, float]
+) -> Shop:
     located = await seeder.pin(*pin)
     await seeder.locate(store, located)
+    public, members = ProductVisibility.PUBLIC, ProductVisibility.MEMBERS
+    active, draft = ProductStatus.ACTIVE, ProductStatus.DRAFT
     return Shop(
-        await listing(seeder, store, ProductVisibility.PUBLIC, ProductStatus.ACTIVE),
-        await listing(seeder, store, ProductVisibility.MEMBERS, ProductStatus.ACTIVE),
-        await listing(seeder, store, ProductVisibility.PUBLIC, ProductStatus.DRAFT),
+        await listing(seeder, store, owner, public, active),
+        await listing(seeder, store, owner, members, active),
+        await listing(seeder, store, owner, public, draft),
         located,
     )
 
@@ -294,7 +320,7 @@ async def build_tenant(
         store, requester, MembershipLevel.CONNECTED, MembershipStatus.PENDING
     )
     invite = await seeder.invitation(store, owner)
-    shop = await build_shop(seeder, store, pin)
+    shop = await build_shop(seeder, store, owner, pin)
     return Tenant(store, owner, member, requester, full, pending, invite, shop)
 
 
@@ -320,6 +346,7 @@ def placeholder_value(name: str, actor: Actor, world: World, mode: Mode) -> Any:
         "pin_code": world.victim.shop.pin.pin_code,
         "store_id": str(world.victim.store.id),
         "variant_id": str(world.victim.shop.members_only.variant.id),
+        "image_id": str(world.victim.shop.members_only.image.id),
     }
     if name not in values:
         raise SuiteSetupError(f"unknown example placeholder {{{name}}}")
@@ -395,6 +422,7 @@ TENANT_QUERIES = {
     "products": "SELECT * FROM catalog.products WHERE store_id = :store",
     "variants": "SELECT * FROM catalog.variants WHERE store_id = :store",
     "variant_prices": "SELECT * FROM catalog.variant_prices WHERE store_id = :store",
+    "product_images": "SELECT * FROM catalog.product_images WHERE store_id = :store",
     "store_locations": "SELECT * FROM discovery.store_locations WHERE store_id = :store",
     "orders": "SELECT * FROM ordering.orders WHERE store_id = :store",
     "order_lines": "SELECT * FROM ordering.order_lines WHERE store_id = :store",
@@ -501,6 +529,11 @@ class LeakSuite:
         query = query_for(case, world)
         url = f"{path}?{urlencode(query)}" if query else path
         headers = None if case.method == "GET" else {IDEMPOTENCY_HEADER: secrets.token_hex(8)}
+        if case.name == UPLOAD_ROUTE:
+            upload = {"Content-Type": "image/png"} | (headers or {})
+            return await self.api.call(
+                case.method, url, token=actor.token, headers=upload, content=UPLOAD_BYTES
+            )
         return await self.api.call(case.method, url, token=actor.token, json=body, headers=headers)
 
     async def probe(self, case: RouteCase, name: str, world: World) -> list[str]:
@@ -634,8 +667,18 @@ class LeakSuite:
                 {"id": UUID(world.dead_job_id), "now": now},
             )
 
+    async def store_images(self, world: World) -> None:
+        store = self.api.app.state.images.store
+        for tenant in (world.victim, world.foreign):
+            shop = tenant.shop
+            for item in (shop.public, shop.members_only, shop.draft):
+                for width in IMAGE_WIDTHS:
+                    name = object_key(item.image.key, width)
+                    await store.put(name, UPLOAD_BYTES, "image/webp")
+
     async def prepare(self, case: RouteCase, world: World) -> None:
         await self.stock(world)
+        await self.store_images(world)
         if any(marker in case.path for marker in ORDER_ROUTE_MARKERS):
             await self.place_orders(world)
         if "{job_id}" in case.path:

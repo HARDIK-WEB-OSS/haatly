@@ -129,8 +129,8 @@ async def test_the_worker_without_checkout_runs_only_core_tasks(
 ) -> None:
     beta = migrated.model_copy(update={"worker_idle_seconds": 0.05, "feature_checkout": False})
     async with built_worker(beta, ledger_settings, None) as worker:
-        ledger_reconcile_and_prune = 2
-        assert await worker.run_once() == 2 * ledger_reconcile_and_prune
+        reconcile_prune_and_sweep_uploads = 3
+        assert await worker.run_once() == 2 * reconcile_prune_and_sweep_uploads
         stop = asyncio.Event()
         running = asyncio.create_task(worker.run(stop))
         await asyncio.sleep(0.2)

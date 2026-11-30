@@ -43,3 +43,13 @@ why; where it is recorded.
     why: the privacy notice must give a real contact for data requests; ADR 0024.
 12. An SMTP email adapter (standard library) beside Postmark; alternative: Postmark only; why:
     the owner may pick any provider, and most offer SMTP; [ADR 0023](adr/0023-email-recovery-privacy-and-logging.md).
+13. SeaweedFS replaces MinIO for development S3 (MinIO images can no longer be pulled);
+    alternative: external S3 only; why: local development and the restore drill need an S3 server
+    on the machine; [ADR 0025](adr/0025-product-images-and-object-storage.md).
+14. The S3 adapter signs with the standard library instead of an AWS SDK; why: four calls, tested
+    against a real server; ADR 0025.
+15. Product images are served by the app at a random 192-bit key with a row-level check on every
+    request, `private` caching and no CDN; alternative: public CDN URLs; why: members-only images
+    must never be readable by non-members; ADR 0025.
+16. Seller catalog writes now 404 on another store's product (was a 500 from the foreign key);
+    found by the image tests; ADR 0025.
