@@ -15,6 +15,7 @@ from haatly.platform.adapters.email import (
     InsecureEmailSettingsError,
     MemoryEmailSender,
     PostmarkEmailSender,
+    SmtpEmailSender,
     email_sender,
     postmark_client,
 )
@@ -146,6 +147,7 @@ __all__ = [
     "RequestIdMiddleware",
     "Scheduler",
     "Settings",
+    "SmtpEmailSender",
     "SqlUnitOfWork",
     "SqlUnitOfWorkFactory",
     "StoredResponse",

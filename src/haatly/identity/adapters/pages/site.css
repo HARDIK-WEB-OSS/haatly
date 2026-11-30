@@ -1,0 +1,27 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  padding: 16px;
+  background: #fafafa;
+  color: #1a1a1a;
+}
+
+main {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+button {
+  font-size: 1rem;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 6px;
+  background: #1f5f3f;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #9aa59f;
+  cursor: default;
+}

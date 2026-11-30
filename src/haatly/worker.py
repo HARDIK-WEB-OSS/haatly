@@ -5,9 +5,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
+from sqlalchemy.ext.asyncio import AsyncEngine
+
 from haatly.inventory.public import OnHandProjection, SqlInventoryUnitOfWorkFactory
 from haatly.ledger.public import (
     IntentApplier,
+    LedgerGateway,
     LedgerSettings,
     Reconciler,
     SqlLedgerUnitOfWorkFactory,
@@ -20,8 +23,10 @@ from haatly.platform.public import (
     DELIVER_EVENT_JOB,
     DbRole,
     EventDelivery,
+    JobHandler,
     JobRunner,
     OutboxRelay,
+    PeriodicTask,
     PgLeaderLock,
     PgWakeup,
     Scheduler,
@@ -37,17 +42,35 @@ from haatly.platform.public import (
     unit_random,
 )
 from haatly.services import (
+    PRUNE_JOB,
+    PRUNE_TASK,
     build_commerce,
     commerce_consumers,
     commerce_subscriptions,
     commerce_tasks,
     payment_provider,
+    prune_handler,
 )
 
 
 @asynccontextmanager
+async def commerce_parts(
+    engine: AsyncEngine,
+    gateway: LedgerGateway,
+    ledger: LedgerSettings,
+    payments: PaymentSettings | None,
+) -> AsyncIterator[tuple[dict[str, JobHandler], tuple[PeriodicTask, ...]]]:
+    if payments is None:
+        yield {}, ()
+        return
+    async with payment_provider(payments) as provider:
+        commerce = build_commerce(engine, gateway, provider, ledger, payments)
+        yield commerce.handlers(), commerce_tasks(payments)
+
+
+@asynccontextmanager
 async def built_worker(
-    settings: Settings, ledger: LedgerSettings, payments: PaymentSettings
+    settings: Settings, ledger: LedgerSettings, payments: PaymentSettings | None
 ) -> AsyncIterator[Worker]:
     url = database_url(settings, DbRole.APP)
     engine = create_engine(url, pool_size=4)
@@ -57,8 +80,11 @@ async def built_worker(
     ledger_uow_factory = SqlLedgerUnitOfWorkFactory(engine)
     delivery = EventDelivery(uow_factory, clock, consumers=commerce_consumers(ids, clock))
     wakeup = PgWakeup(plain_dsn(url))
-    async with open_tigerbeetle(ledger) as gateway, payment_provider(payments) as provider:
-        commerce = build_commerce(engine, gateway, provider, ledger, payments)
+    wanted = payments if settings.feature_checkout else None
+    async with (
+        open_tigerbeetle(ledger) as gateway,
+        commerce_parts(engine, gateway, ledger, wanted) as (commerce_handlers, commerce_jobs),
+    ):
         applier = IntentApplier(ledger_uow_factory, gateway, ids, clock)
         reconciler = Reconciler(
             ledger_uow_factory,
@@ -68,13 +94,13 @@ async def built_worker(
             projections=(OnHandProjection(SqlInventoryUnitOfWorkFactory(engine)),),
             grace=timedelta(seconds=ledger.ledger_backstop_seconds),
         )
-        handlers = (
-            {DELIVER_EVENT_JOB: delivery}
-            | ledger_job_handlers(applier, reconciler)
-            | commerce.handlers()
-        )
+        core: dict[str, JobHandler] = {
+            DELIVER_EVENT_JOB: delivery,
+            PRUNE_JOB: prune_handler(engine, clock),
+        }
+        handlers = core | ledger_job_handlers(applier, reconciler) | commerce_handlers
         every = timedelta(seconds=ledger.ledger_reconcile_every_seconds)
-        tasks = (reconcile_task(every), *commerce_tasks(payments))
+        tasks = (reconcile_task(every), PRUNE_TASK, *commerce_jobs)
         worker = Worker(
             relay=OutboxRelay(uow_factory, ids, clock, commerce_subscriptions()),
             runner=JobRunner(uow_factory, clock, handlers, unit_random),
@@ -97,7 +123,7 @@ def install_stop_handlers(stop: asyncio.Event) -> None:
             loop.add_signal_handler(signal_number, stop.set)
 
 
-async def run(settings: Settings, ledger: LedgerSettings, payments: PaymentSettings) -> None:
+async def run(settings: Settings, ledger: LedgerSettings, payments: PaymentSettings | None) -> None:
     stop = asyncio.Event()
     install_stop_handlers(stop)
     async with built_worker(settings, ledger, payments) as worker:
@@ -106,7 +132,9 @@ async def run(settings: Settings, ledger: LedgerSettings, payments: PaymentSetti
 
 def main() -> None:
     configure_logging()
-    asyncio.run(run(Settings(), LedgerSettings(), PaymentSettings()))
+    settings = Settings()
+    payments = PaymentSettings() if settings.feature_checkout else None
+    asyncio.run(run(settings, LedgerSettings(), payments))
 
 
 if __name__ == "__main__":

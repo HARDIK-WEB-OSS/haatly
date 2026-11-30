@@ -1,8 +1,13 @@
+import asyncio
 import json
+import smtplib
+import ssl
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from email.message import EmailMessage as MimeMessage
 from enum import StrEnum
 from pathlib import Path
-from typing import Self
+from typing import Protocol, Self
 
 import httpx
 from pydantic import SecretStr, model_validator
@@ -19,10 +24,14 @@ class EmailProvider(StrEnum):
     MEMORY = "memory"
     FILE = "file"
     POSTMARK = "postmark"
+    SMTP = "smtp"
 
 
 class InsecureEmailSettingsError(ValueError):
     pass
+
+
+PRODUCTION_LIKE = frozenset({"staging", "production"})
 
 
 class EmailSettings(BaseSettings):
@@ -34,16 +43,29 @@ class EmailSettings(BaseSettings):
     email_outbox_dir: str = "build/email-outbox"
     postmark_server_token: SecretStr = SecretStr("")
     postmark_base_url: str = "https://api.postmarkapp.com"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
 
     @model_validator(mode="after")
     def refuse_local_email_in_production(self) -> Self:
-        if self.environment != "production":
+        if self.environment not in PRODUCTION_LIKE:
             return self
-        if self.email_provider is not EmailProvider.POSTMARK:
-            raise InsecureEmailSettingsError("production must send real email")
-        if not self.postmark_server_token.get_secret_value():
-            raise InsecureEmailSettingsError("production needs HAATLY_POSTMARK_SERVER_TOKEN")
-        return self
+        if self.email_provider is EmailProvider.POSTMARK:
+            if not self.postmark_server_token.get_secret_value():
+                raise InsecureEmailSettingsError("production needs HAATLY_POSTMARK_SERVER_TOKEN")
+            return self
+        if self.email_provider is EmailProvider.SMTP:
+            self.require_smtp()
+            return self
+        raise InsecureEmailSettingsError("production must send real email")
+
+    def require_smtp(self) -> None:
+        if not (self.smtp_host and self.smtp_username and self.smtp_password.get_secret_value()):
+            raise InsecureEmailSettingsError(
+                "production needs HAATLY_SMTP_HOST, HAATLY_SMTP_USERNAME and HAATLY_SMTP_PASSWORD"
+            )
 
 
 @dataclass
@@ -88,6 +110,47 @@ class PostmarkEmailSender:
             raise EmailNotSentError(f"http_{response.status_code}")
 
 
+class SmtpConnection(Protocol):
+    def starttls(self, *, context: ssl.SSLContext) -> object: ...
+    def login(self, user: str, password: str) -> object: ...
+    def send_message(self, msg: MimeMessage) -> object: ...
+    def quit(self) -> object: ...
+
+
+SmtpConnect = Callable[[str, int], SmtpConnection]
+
+
+def smtp_connect(host: str, port: int) -> SmtpConnection:
+    return smtplib.SMTP(host, port, timeout=10)
+
+
+@dataclass(frozen=True)
+class SmtpEmailSender:
+    settings: EmailSettings
+    connect: SmtpConnect = smtp_connect
+
+    async def send(self, message: EmailMessage) -> None:
+        mime = MimeMessage()
+        mime["From"] = self.settings.email_from
+        mime["To"] = message.to
+        mime["Subject"] = message.subject
+        mime.set_content(message.body)
+        try:
+            await asyncio.to_thread(self.deliver, mime)
+        except (smtplib.SMTPException, OSError) as error:
+            raise EmailNotSentError(type(error).__name__) from error
+
+    def deliver(self, mime: MimeMessage) -> None:
+        connection = self.connect(self.settings.smtp_host, self.settings.smtp_port)
+        try:
+            connection.starttls(context=ssl.create_default_context())
+            password = self.settings.smtp_password.get_secret_value()
+            connection.login(self.settings.smtp_username, password)
+            connection.send_message(mime)
+        finally:
+            connection.quit()
+
+
 def postmark_client(
     settings: EmailSettings, transport: httpx.AsyncBaseTransport | None = None
 ) -> httpx.AsyncClient:
@@ -105,4 +168,6 @@ def email_sender(settings: EmailSettings, client: httpx.AsyncClient | None = Non
         return MemoryEmailSender()
     if settings.email_provider is EmailProvider.FILE:
         return FileEmailSender(Path(settings.email_outbox_dir))
+    if settings.email_provider is EmailProvider.SMTP:
+        return SmtpEmailSender(settings)
     return PostmarkEmailSender(client or postmark_client(settings), settings.email_from)

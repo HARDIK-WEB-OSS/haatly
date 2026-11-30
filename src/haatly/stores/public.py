@@ -6,6 +6,7 @@ from haatly.stores.adapters.routes import (
     current_context,
     stores_of,
 )
+from haatly.stores.adapters.routes import fee_router as store_fee_router
 from haatly.stores.adapters.routes import router as stores_router
 from haatly.stores.adapters.tables import metadata as stores_metadata
 from haatly.stores.adapters.unit_of_work import (
@@ -32,6 +33,7 @@ __all__ = [
     "Stores",
     "UserContextDep",
     "current_context",
+    "store_fee_router",
     "stores_metadata",
     "stores_of",
     "stores_router",

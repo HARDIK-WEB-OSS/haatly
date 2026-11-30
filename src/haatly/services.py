@@ -100,14 +100,13 @@ class Commerce:
     settlements: Settlements
     payouts: Payouts
     reconciliation: Reconciliation
-    prune: JobHandler
 
     def handlers(self) -> dict[str, JobHandler]:
         ordering = dict(self.order_jobs.handlers())
         payments = payment_job_handlers(
             self.checkout, self.poller, self.refunds, self.webhook_worker
         )
-        extra = {RECONCILE_JOB: self.reconciliation.run, PRUNE_JOB: self.prune}
+        extra = {RECONCILE_JOB: self.reconciliation.run}
         settlements = dict(self.settlements.handlers())
         return ordering | payments | settlements | self.payouts.handlers() | extra
 
@@ -167,7 +166,6 @@ def build_commerce(
         reconciliation=Reconciliation(
             SqlReconciliationUnitOfWorkFactory(engine), provider, gateway, refunds, clock
         ),
-        prune=prune_handler(engine, clock),
     )
 
 
@@ -208,5 +206,7 @@ def commerce_tasks(payments: PaymentSettings) -> tuple[PeriodicTask, ...]:
         poll_task(timedelta(seconds=payments.payments_poll_every_seconds)),
         payout_task(timedelta(days=7)),
         reconcile_task(timedelta(days=1)),
-        PeriodicTask(name=PRUNE_JOB, every=timedelta(days=1), kind=PRUNE_JOB),
     )
+
+
+PRUNE_TASK = PeriodicTask(name=PRUNE_JOB, every=timedelta(days=1), kind=PRUNE_JOB)

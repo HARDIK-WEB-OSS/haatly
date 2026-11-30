@@ -18,8 +18,12 @@ port. The real email provider is the owner's choice.
   in `build/email-outbox`), `PostmarkEmailSender` (HTTP API, tested against a mock transport with
   the documented request shape). Decided autonomously: Postmark is the first real adapter because
   its API is one authenticated POST; the owner may choose another provider, which is one adapter.
-- `HAATLY_EMAIL_PROVIDER` selects the adapter. Production refuses `memory` and `file`, and
-  refuses Postmark without `HAATLY_POSTMARK_SERVER_TOKEN`.
+- `SmtpEmailSender` (STARTTLS on port 587 with a username and password, sent from a thread so
+  the event loop is not blocked) works with any provider that offers SMTP. Decided autonomously:
+  it uses the standard library only and is tested against a fake connection.
+- `HAATLY_EMAIL_PROVIDER` selects the adapter. Staging and production refuse `memory` and
+  `file`, Postmark without `HAATLY_POSTMARK_SERVER_TOKEN`, and SMTP without host, username and
+  password.
 - Email is sent after the transaction commits, never inside it (rule 5). A failed send is logged
   with its tag only and does not fail the request; the user can ask again.
 

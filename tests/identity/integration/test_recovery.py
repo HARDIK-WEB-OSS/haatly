@@ -1,6 +1,10 @@
 import json
 import re
+import smtplib
+import ssl
+from dataclasses import dataclass, field
 from datetime import timedelta
+from email.message import EmailMessage as MimeMessage
 from pathlib import Path
 
 import httpx
@@ -26,6 +30,7 @@ from haatly.platform.public import (
     MemoryEmailSender,
     PostmarkEmailSender,
     RateLimiter,
+    SmtpEmailSender,
     SqlUnitOfWorkFactory,
     Uuid7Source,
     email_sender,
@@ -204,6 +209,83 @@ async def test_email_adapters(tmp_path: Path) -> None:
             await failing.send(message)
 
 
+@dataclass
+class FakeSmtp:
+    calls: list[str] = field(default_factory=list)
+    sent: list[MimeMessage] = field(default_factory=list)
+    fail_login: bool = False
+
+    def starttls(self, *, context: ssl.SSLContext) -> object:
+        self.calls.append("starttls")
+        return context
+
+    def login(self, user: str, password: str) -> object:
+        self.calls.append(f"login {user} {len(password)}")
+        if self.fail_login:
+            raise smtplib.SMTPAuthenticationError(535, b"no")
+        return None
+
+    def send_message(self, msg: MimeMessage) -> object:
+        self.sent.append(msg)
+        return None
+
+    def quit(self) -> object:
+        self.calls.append("quit")
+        return None
+
+
+SMTP_SETTINGS: dict[str, object] = {
+    "email_provider": EmailProvider.SMTP,
+    "smtp_host": "smtp.example.test",
+    "smtp_username": "haatly",
+    "smtp_password": SecretStr("secret-pass"),
+    "email_from": "Haatly <no-reply@example.test>",
+}
+
+
+def smtp_settings(**overrides: object) -> EmailSettings:
+    return EmailSettings.model_validate(SMTP_SETTINGS | overrides)
+
+
+async def test_smtp_sends_over_starttls_and_always_quits() -> None:
+    settings = smtp_settings()
+    server = FakeSmtp()
+    opened: list[tuple[str, int]] = []
+
+    def connect(host: str, port: int) -> FakeSmtp:
+        opened.append((host, port))
+        return server
+
+    message = EmailMessage("a@example.test", "Hi", "Body", "verify")
+    await SmtpEmailSender(settings, connect).send(message)
+    assert opened == [("smtp.example.test", 587)]
+    assert server.calls == ["starttls", "login haatly 11", "quit"]
+    assert server.sent[0]["To"] == "a@example.test"
+    assert server.sent[0]["From"] == "Haatly <no-reply@example.test>"
+    assert server.sent[0].get_content().strip() == "Body"
+    refusing = FakeSmtp(fail_login=True)
+    with pytest.raises(EmailNotSentError):
+        await SmtpEmailSender(settings, lambda _h, _p: refusing).send(message)
+    assert refusing.calls[-1] == "quit"
+
+    def unreachable(_host: str, _port: int) -> FakeSmtp:
+        raise ConnectionRefusedError
+
+    with pytest.raises(EmailNotSentError):
+        await SmtpEmailSender(settings, unreachable).send(message)
+
+
+async def test_smtp_settings_guard_production() -> None:
+    assert isinstance(email_sender(smtp_settings()), SmtpEmailSender)
+    for environment in ("staging", "production"):
+        smtp_settings(environment=environment)
+        for missing in ("smtp_host", "smtp_username"):
+            with pytest.raises(ValidationError):
+                smtp_settings(environment=environment, **{missing: ""})
+        with pytest.raises(ValidationError):
+            smtp_settings(environment=environment, smtp_password=SecretStr(""))
+
+
 async def test_email_settings_choose_the_adapter_and_guard_production() -> None:
     assert isinstance(
         email_sender(EmailSettings(_env_file=None, email_provider=EmailProvider.MEMORY)),
@@ -228,6 +310,11 @@ async def test_the_privacy_and_account_pages(api: Api) -> None:
     assert privacy.status_code == 200
     assert PRIVACY_VERSION in privacy.text
     assert "frame-ancestors 'none'" in privacy.headers["content-security-policy"]
+    terms = await api.call("GET", "/terms")
+    assert terms.status_code == 200
+    for page in (privacy, terms):
+        assert 'href="mailto:support@localhost"' in page.text
+        assert "the Haatly team" in page.text
     for action in ("verify", "reset"):
         page = await api.call("GET", f"/account/{action}")
         assert page.status_code == 200

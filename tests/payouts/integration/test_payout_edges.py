@@ -14,7 +14,7 @@ from haatly.payments.public import RazorpayHttp, razorpay_client
 from haatly.payouts.public import PayoutRefusedError, PayoutStatus, RazorpayRoute, SimulatedPayouts
 from haatly.platform.public import ActorRole, Job, SystemClock, TenantContext, Uuid7Source
 from haatly.reconciliation.app.reconciliation import held_balance
-from haatly.services import Commerce
+from haatly.services import Commerce, prune_handler
 from tests.payments.conftest import SYSTEM_SQL, Driver, check_out, checkout_body, count, fake_of
 from tests.payments.conftest import open_shop as shop_with
 from tests.world import Api, Seeder
@@ -229,7 +229,7 @@ async def test_pruning_removes_only_what_is_past_retention(
             {"t": old},
         )
     fresh = await seeder.user("awake")
-    await commerce.prune(Job(UUID(int=1), "platform.prune", {}, 1, 1))
+    await prune_handler(app_engine, SystemClock())(Job(UUID(int=1), "platform.prune", {}, 1, 1))
     assert (await api.call("GET", "/v1/me", token=user.token)).status_code == 401
     assert (await api.call("GET", "/v1/me", token=fresh.token)).status_code == 200
     counters = await count(

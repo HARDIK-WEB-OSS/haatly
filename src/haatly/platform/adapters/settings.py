@@ -11,7 +11,12 @@ MIN_PRODUCTION_SECRET_LENGTH = 24
 class Environment(StrEnum):
     DEVELOPMENT = "development"
     TEST = "test"
+    STAGING = "staging"
     PRODUCTION = "production"
+
+    @property
+    def production_like(self) -> bool:
+        return self in {Environment.STAGING, Environment.PRODUCTION}
 
 
 class InsecureProductionSettingsError(ValueError):
@@ -35,6 +40,9 @@ class Settings(BaseSettings):
     public_origin: str = "https://localhost:8443"
     worker_idle_seconds: float = 5.0
     trusted_proxies: str = ""
+    feature_checkout: bool = False
+    support_email: str = "support@localhost"
+    operator_name: str = "the Haatly team"
 
     @property
     def trusted_proxy_list(self) -> list[str]:
@@ -51,7 +59,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def refuse_weak_production_secrets(self) -> Self:
-        if self.environment is not Environment.PRODUCTION:
+        if not self.environment.production_like:
             return self
         for secret in (self.db_owner_password, self.db_app_password):
             if len(secret.get_secret_value()) < MIN_PRODUCTION_SECRET_LENGTH:
@@ -60,4 +68,6 @@ class Settings(BaseSettings):
             raise InsecureProductionSettingsError("production origin must be https")
         if not self.trusted_proxy_list:
             raise InsecureProductionSettingsError("production needs HAATLY_TRUSTED_PROXIES")
+        if "@" not in self.support_email or self.support_email.endswith("@localhost"):
+            raise InsecureProductionSettingsError("production needs HAATLY_SUPPORT_EMAIL")
         return self

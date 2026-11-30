@@ -36,3 +36,10 @@ why; where it is recorded.
 9. Seller refunds may only be partial once an order has shipped; a full refund after shipping
    goes through a return; alternative: allow `shipped/delivered → refund_pending`; why: ADR 0010
    has no such transition; [ADR 0021](adr/0021-money-legs-partial-refunds-and-returns.md).
+10. Beta mode: checkout and everything after it sit behind `HAATLY_FEATURE_CHECKOUT` (default
+    off), read at start; alternative: a runtime flag table; why: one flag, and a restart is a
+    clean boundary for in-flight requests and jobs; [ADR 0024](adr/0024-beta-mode-and-feature-flags.md).
+11. Production refuses a missing or `@localhost` `HAATLY_SUPPORT_EMAIL`; alternative: allow it;
+    why: the privacy notice must give a real contact for data requests; ADR 0024.
+12. An SMTP email adapter (standard library) beside Postmark; alternative: Postmark only; why:
+    the owner may pick any provider, and most offer SMTP; [ADR 0023](adr/0023-email-recovery-privacy-and-logging.md).

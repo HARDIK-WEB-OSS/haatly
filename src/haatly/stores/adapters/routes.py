@@ -149,6 +149,7 @@ AdminContextDep = Annotated[TenantContext, Depends(require_admin)]
 NOT_FOUND = ApiError(status.HTTP_404_NOT_FOUND, "not_found", "store not found")
 
 router = APIRouter()
+fee_router = APIRouter()
 SESSION_COOKIE_NAME = "haatly_session"
 
 
@@ -235,7 +236,7 @@ async def reinstate_store(store_id: UUID, context: AdminContextDep, stores: Stor
     return await moderate(context, stores, store_id, "reinstate")
 
 
-@router.put("/admin/stores/{store_id}/platform-fee")
+@fee_router.put("/admin/stores/{store_id}/platform-fee")
 async def set_platform_fee(
     store_id: UUID, body: FeeIn, context: AdminContextDep, stores: StoresDep
 ) -> FeeOut:

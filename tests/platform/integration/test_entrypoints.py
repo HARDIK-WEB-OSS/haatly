@@ -71,6 +71,7 @@ def production_settings(**overrides: object) -> Settings:
         "db_app_password": SecretStr("a" * 32),
         "public_origin": "https://haatly.example",
         "trusted_proxies": "172.30.53.2",
+        "support_email": "help@haatly.example",
     }
     return Settings.model_validate(values | overrides)
 
@@ -88,6 +89,12 @@ async def test_production_hides_interactive_docs() -> None:
         ({"public_origin": "http://haatly.example"}, "production origin must be https"),
         ({"trusted_proxies": ""}, "production needs HAATLY_TRUSTED_PROXIES"),
         ({"trusted_proxies": " , "}, "production needs HAATLY_TRUSTED_PROXIES"),
+        ({"support_email": "support@localhost"}, "production needs HAATLY_SUPPORT_EMAIL"),
+        ({"support_email": "nobody"}, "production needs HAATLY_SUPPORT_EMAIL"),
+        (
+            {"environment": Environment.STAGING, "trusted_proxies": ""},
+            "production needs HAATLY_TRUSTED_PROXIES",
+        ),
     ],
 )
 def test_production_refuses_weak_settings(overrides: dict[str, object], reason: str) -> None:

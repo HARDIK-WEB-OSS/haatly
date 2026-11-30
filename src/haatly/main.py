@@ -19,7 +19,7 @@ from haatly.identity.public import (
     identity_router,
 )
 from haatly.inventory.public import inventory_router
-from haatly.ledger.public import LedgerSettings, open_tigerbeetle
+from haatly.ledger.public import LedgerGateway, LedgerSettings, open_tigerbeetle
 from haatly.membership.public import (
     Memberships,
     SqlMembershipUnitOfWorkFactory,
@@ -40,7 +40,6 @@ from haatly.platform.public import (
     DbRole,
     EmailSender,
     EmailSettings,
-    Environment,
     IdempotencyGate,
     OriginCheckMiddleware,
     RateLimiter,
@@ -63,6 +62,7 @@ from haatly.stores.public import (
     SqlCallerUnitOfWorkFactory,
     SqlStoresUnitOfWorkFactory,
     Stores,
+    store_fee_router,
     stores_router,
 )
 
@@ -129,6 +129,47 @@ class Adapters:
     email: EmailSender | None = None
 
 
+CORE_ROUTERS = (identity_router, stores_router, membership_router, catalog_router, discovery_router)
+COMMERCE_ROUTERS = (
+    inventory_router,
+    ordering_router,
+    payments_router,
+    admin_operations_router,
+    aftercare_router,
+    reconciliation_router,
+    store_fee_router,
+)
+
+
+@dataclass(frozen=True)
+class CommercePlan:
+    payments: PaymentSettings | None
+    provider: PaymentProvider | None
+
+
+@asynccontextmanager
+async def commerce_attached(
+    app: FastAPI, gateway: LedgerGateway, ledger: LedgerSettings, plan: CommercePlan
+) -> AsyncIterator[None]:
+    if plan.payments is None:
+        yield
+        return
+    async with provider_for(plan.payments, plan.provider) as opened:
+        commerce = build_commerce(app.state.engine, gateway, opened, ledger, plan.payments)
+        attach_commerce(app, commerce)
+        yield
+
+
+def include_routes(app: FastAPI, checkout: bool) -> None:
+    app.include_router(platform_router)
+    app.include_router(identity_pages_router)
+    versioned = CORE_ROUTERS + (COMMERCE_ROUTERS if checkout else ())
+    if checkout:
+        app.include_router(checkout_page_router)
+    for router in versioned:
+        app.include_router(router, prefix=API_PREFIX)
+
+
 def create_app(
     settings: Settings | None = None,
     hasher: PasswordHasher | None = None,
@@ -137,9 +178,11 @@ def create_app(
     adapters: Adapters | None = None,
 ) -> FastAPI:
     resolved = settings or Settings()
-    if resolved.environment is Environment.PRODUCTION:
+    if resolved.environment.production_like:
         configure_logging()
-    resolved_payments = payments or PaymentSettings()
+    checkout = resolved.feature_checkout
+    chosen = adapters or Adapters()
+    plan = CommercePlan((payments or PaymentSettings()) if checkout else None, chosen.provider)
     engine = create_engine(database_url(resolved, DbRole.APP))
 
     @asynccontextmanager
@@ -148,19 +191,15 @@ def create_app(
             resolved_ledger = ledger or LedgerSettings()
             async with (
                 open_tigerbeetle(resolved_ledger) as gateway,
-                provider_for(resolved_payments, chosen.provider) as opened,
+                commerce_attached(started, gateway, resolved_ledger, plan),
             ):
                 started.state.ledger = gateway
                 started.state.readiness_probes["ledger"] = gateway.is_reachable
-                commerce = build_commerce(
-                    engine, gateway, opened, resolved_ledger, resolved_payments
-                )
-                attach_commerce(started, commerce)
                 yield
         finally:
             await engine.dispose()
 
-    exposes_docs = resolved.environment is not Environment.PRODUCTION
+    exposes_docs = not resolved.environment.production_like
     app = FastAPI(
         title="Haatly",
         lifespan=lifespan,
@@ -171,34 +210,16 @@ def create_app(
     app.state.engine = engine
     app.state.readiness_probes = {}
     app.state.settings = resolved
-    chosen = adapters or Adapters()
     sender = chosen.email or email_sender(EmailSettings())
     attach_services(app, engine, hasher or Argon2idHasher(), sender, resolved.public_origin)
     register_error_handlers(app)
     app.add_middleware(
         OriginCheckMiddleware,
         allowed_origin=resolved.public_origin,
-        exempt_paths=(API_PREFIX + WEBHOOK_PATH,),
+        exempt_paths=(API_PREFIX + WEBHOOK_PATH,) if checkout else (),
     )
     app.add_middleware(RequestIdMiddleware)
     if resolved.trusted_proxy_list:
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=resolved.trusted_proxy_list)
-    app.include_router(platform_router)
-    app.include_router(identity_pages_router)
-    app.include_router(checkout_page_router)
-    versioned = (
-        identity_router,
-        stores_router,
-        membership_router,
-        catalog_router,
-        discovery_router,
-        inventory_router,
-        ordering_router,
-        payments_router,
-        admin_operations_router,
-        aftercare_router,
-        reconciliation_router,
-    )
-    for router in versioned:
-        app.include_router(router, prefix=API_PREFIX)
+    include_routes(app, checkout)
     return app
