@@ -196,3 +196,21 @@ paid out. Fixed in its own commit (migration 0020, items keyed by order and payo
 round trip green; payouts and reconciliation tests 25 passed.
 
 Next: M7.
+
+## 2026-11-30: state at the start of the autonomous completion session
+
+1. P1 (M4) and P2 (M5–M6) are closed with their exit numbers above (8f32497 … cf0bd5a).
+2. M7 was committed in 5ef91d4 (recovery, privacy, JSON logs, seccomp, prod compose) and
+   ff20d24 (WAL-G glibc), with no build-log entry and no recorded closing check.
+3. Half-done work sat on `wip-beta-mode`: checkout behind `HAATLY_FEATURE_CHECKOUT`, `/terms`,
+   operator and support contact, SMTP email. Two beta-mode tests failed (identity pages used the
+   checkout stylesheet; the privacy notice said "checkout"; the webhook route is not in the schema).
+4. Fixed, targeted suites green (beta mode 5, recovery, security leak suites, lint, mypy), committed
+   as e26f439 with ADR 0024, and fast-forwarded onto `main`; the branch is deleted.
+5. Docker: no Haatly or test containers running; other projects' containers are all exited.
+6. Memory: 16 GB machine with about 0.7 GB free at start; one heavy job at a time (rule 12).
+7. P3 left: the image upload pipeline with MinIO; ADR 0023 still says Accepted; the closing
+   `./tasks.ps1 check` for P3.
+8. P4 (website), P5 (Android TWA) and P6 (production proof) are not started.
+9. New dependencies this session follow the prompt's pre-approved list; anything else gets an ADR.
+10. Next: images (ADR 0025), then the P3 closing check, then P4.
