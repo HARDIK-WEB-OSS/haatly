@@ -1,10 +1,12 @@
 import hashlib
+import http.client
 import json
 import os
 import secrets
 import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -19,21 +21,43 @@ PROJECT = ROOT / "build" / "android"
 KEYS = ROOT / "build" / "android-keystore"
 MANIFEST = ROOT / "android" / "twa-manifest.json"
 JDK_URL = (
-    "https://github.com/adoptium/temurin17-binaries/releases/download/"
-    "jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_windows_hotspot_17.0.21.1_2.zip"
+    "https://download.visualstudio.microsoft.com/download/pr/"
+    "0c51dbc9-60e3-4f86-8bb5-c028c9b7fc63/b628e110a3ef603aa695752b657879ae/"
+    "microsoft-jdk-17.0.21.1-windows-x64.zip"
 )
-JDK_SHA256 = "eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87"
+JDK_SHA256 = "364901796b376c427b4a0ff1caebc7ed37c0b055d6a1846b2e2258fc3b166683"
+CHUNK = 1024 * 1024
+ATTEMPTS = 20
 SDK_URL = "https://dl.google.com/android/repository/commandlinetools-win-16111833_latest.zip"
 SDK_SHA1 = "57d04f2d75eb8e8fffc5000a987e5de4b5a63e9d"
 SDK_PACKAGES = ("build-tools;36.1.0", "platforms;android-36", "platform-tools")
+
+
+def fetch_part(url: str, part: Path) -> bool:
+    have = part.stat().st_size if part.exists() else 0
+    request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"})  # noqa: S310
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response, part.open("ab") as out:  # noqa: S310
+            if response.status != 206:
+                out.truncate(0)
+            while chunk := response.read(CHUNK):
+                out.write(chunk)
+    except urllib.error.HTTPError as error:
+        return error.code == 416
+    except (OSError, http.client.IncompleteRead) as error:
+        print(f"download interrupted at {part.stat().st_size} bytes: {error}; resuming")
+        return False
+    return True
 
 
 def download(url: str, target: Path, algorithm: str, digest: str) -> None:
     if not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         print(f"downloading {url}")
-        with urllib.request.urlopen(url, timeout=600) as response:  # noqa: S310
-            target.write_bytes(response.read())
+        part = target.with_name(target.name + ".part")
+        if not any(fetch_part(url, part) for _ in range(ATTEMPTS)):
+            raise SystemExit(f"could not download {url}")
+        part.replace(target)
     found = hashlib.new(algorithm, target.read_bytes()).hexdigest()
     if found != digest:
         target.unlink()
