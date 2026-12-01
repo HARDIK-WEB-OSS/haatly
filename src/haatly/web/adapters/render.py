@@ -1,7 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -100,6 +100,23 @@ def with_query(request: Request, **changes: Any) -> str:
     return f"{request.url.path}?{query}" if query else request.url.path
 
 
+def safe_next(target: str | None, fallback: str = "/") -> str:
+    if not target or not target.startswith("/") or target[1:2] in {"/", "\\"}:
+        return fallback
+    return target
+
+
+def here(request: Request) -> str:
+    if request.method == "GET":
+        path = request.url.path
+        return f"{path}?{request.url.query}" if request.url.query else path
+    referer = urlsplit(request.headers.get("referer", ""))
+    if referer.netloc != request.url.netloc:
+        return "/"
+    path = f"{referer.path}?{referer.query}" if referer.query else referer.path
+    return safe_next(path)
+
+
 def environment() -> Environment:
     env = Environment(
         loader=FileSystemLoader(str(TEMPLATES)),
@@ -116,6 +133,7 @@ def environment() -> Environment:
     env.globals["COLOURS"] = COLOUR_SWATCHES
     env.globals["FABRICS"] = FABRICS
     env.globals["with_query"] = with_query
+    env.globals["here"] = here
     return env
 
 
@@ -174,9 +192,3 @@ def redirect(
     for cookie in cookies or ():
         response.headers.append("set-cookie", cookie)
     return response
-
-
-def safe_next(target: str | None, fallback: str = "/") -> str:
-    if not target or not target.startswith("/") or target.startswith("//"):
-        return fallback
-    return target

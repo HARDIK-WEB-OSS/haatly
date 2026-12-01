@@ -62,3 +62,14 @@ those rules and could drift from them.
 
 - A page is never more permissive than the API, by construction.
 - Tailwind classes must appear literally in templates so the CLI can find them.
+
+## Decided autonomously (2026-12-01)
+
+- List pages page through the API with `Internal.every()` (100 per request, at most 1000)
+  instead of asking for more than `MAX_PAGE_SIZE`.
+- Return paths: `here(request)` is the page for a GET, and for a POST the same-site Referer or
+  `/`; sign-in links and `require()` use it, so signing in never lands on a POST-only URL.
+  `safe_next` refuses `//` and `/\` targets.
+- API 400 and 422 failures render a "Check what you entered" page, not a 500.
+- Security suites: every website form route declares example fields in `WEB_FORMS`; a missing
+  entry fails the suite. Successful form controls answer 2xx, or 303 with a flash or to `/pay`.

@@ -278,6 +278,7 @@ async def move_image(
         await visit.api.write(
             "PUT", f"/seller/products/{product_id}/images/order", {"image_ids": order}
         )
+        return redirect(f"/seller/products/{product_id}#images", flash="saved")
     return redirect(f"/seller/products/{product_id}#images")
 
 

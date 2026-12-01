@@ -253,7 +253,8 @@ async def update_bag(request: Request, visit: VisitDep) -> Response:
         await visit.api.write("PUT", "/me/cart", body)
     except ApiFailure:
         await visit.api.write("DELETE", f"/me/cart/{variant}")
-    return redirect("/bag")
+        return redirect("/bag", flash="removed")
+    return redirect("/bag", flash="saved")
 
 
 def store_key(form_key: str, store_id: str) -> str:

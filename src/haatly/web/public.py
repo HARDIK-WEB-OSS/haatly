@@ -15,7 +15,7 @@ from haatly.web.adapters.context import SignInRequiredError, Visit
 from haatly.web.adapters.forms import FormTooLargeError
 from haatly.web.adapters.internal import ApiFailure, Internal
 from haatly.web.adapters.pwa_routes import AndroidSettings
-from haatly.web.adapters.render import html, redirect
+from haatly.web.adapters.render import here, html, redirect
 
 CORE_PAGES = (
     pwa_routes.router,
@@ -26,9 +26,17 @@ CORE_PAGES = (
 )
 COMMERCE_PAGES = (shop_routes.commerce, seller_routes.commerce, admin_routes.commerce)
 HEADINGS = {
+    400: (
+        "Check what you entered",
+        "Some details were missing or not valid. Go back and try again.",
+    ),
     401: ("Please sign in", "Sign in to continue."),
     403: ("Not allowed", "You do not have access to this page."),
     404: ("We could not find that page", "It may have moved, or it may be for members only."),
+    422: (
+        "Check what you entered",
+        "Some details were missing or not valid. Go back and try again.",
+    ),
     409: ("That did not work", "Something changed meanwhile. Go back and try again."),
     413: ("Too large", "That is more than we accept."),
     429: ("Slow down", "Too many attempts. Wait a while and try again."),
@@ -61,7 +69,7 @@ def register_errors(app: FastAPI) -> None:
     @app.exception_handler(ApiFailure)
     async def api_failure(request: Request, error: ApiFailure) -> Response:
         if error.status == 401:
-            return redirect(f"/login?next={request.url.path}")
+            return redirect(f"/login?next={quote(here(request), safe='')}")
         status = error.status if error.status in HEADINGS else 500
         heading, text = HEADINGS.get(status, ("Something went wrong", "Try again in a minute."))
         context = error_visit(request).page(

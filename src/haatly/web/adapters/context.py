@@ -9,7 +9,7 @@ from fastapi import Depends, Request
 from haatly.identity.public import SESSION_COOKIE
 from haatly.platform.public import Settings
 from haatly.web.adapters.internal import Internal
-from haatly.web.adapters.render import PIN_COOKIE
+from haatly.web.adapters.render import PIN_COOKIE, here
 
 
 class SignInRequiredError(Exception):
@@ -47,10 +47,7 @@ class Visit:
 
     def require(self) -> dict[str, Any]:
         if self.me is None:
-            path = self.request.url.path
-            if self.request.url.query:
-                path += "?" + self.request.url.query
-            raise SignInRequiredError(path)
+            raise SignInRequiredError(here(self.request))
         return self.me
 
     def report_link(self) -> str:

@@ -49,7 +49,7 @@
         <span class="hidden sm:inline">Profile</span>
       </a>
       {% else %}
-      <a href="/login?next={{ request.url.path | urlquote }}" class="btn-outline">Sign in</a>
+      <a href="/login?next={{ here(request) | urlquote }}" class="btn-outline">Sign in</a>
       {% endif %}
     </nav>
   </div>
