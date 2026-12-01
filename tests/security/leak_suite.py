@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI
@@ -81,6 +81,83 @@ UPLOAD_ROUTE = "POST /v1/seller/products/{product_id}/images"
 TOKEN_ROUTES = {
     "POST /v1/auth/verify": TokenPurpose.VERIFY,
     "POST /v1/auth/password-reset/confirm": TokenPurpose.RESET,
+    "POST /account/verify": TokenPurpose.VERIFY,
+    "POST /account/reset": TokenPurpose.RESET,
+}
+FLASH_COOKIE = "haatly_flash="
+WEB_CHECKOUT = "POST /checkout"
+IMAGE_MOVE = "POST /seller/products/{product_id}/images/{image_id}/move"
+PRODUCT_FORM = {
+    "title": "{new_name}",
+    "description": "Handwoven cotton",
+    "visibility": "public",
+    "category": "other",
+}
+VARIANT_FORM = {"label": "Medium", "price": "499.00", "size": "M", "colour": "red"}
+ADDRESS_FORM = {
+    "label": "Home",
+    "name": "{new_name}",
+    "phone": "9876543210",
+    "line": "12 MG Road",
+    "city": "Bengaluru",
+    "pin_code": "{pin_code}",
+}
+WEB_FORMS: dict[str, dict[str, str]] = {
+    "POST /login": {"email": "{email}", "password": "{password}"},
+    "POST /logout": {},
+    "POST /register": {"email": "{new_email}", "password": "{new_password}", "consent": "on"},
+    "POST /forgot": {"email": "{email}"},
+    "POST /account/reset": {"new_password": "{new_password}"},
+    "POST /account/verify": {},
+    "POST /account/verification": {},
+    "POST /account/password": {"current_password": "{password}", "new_password": "{new_password}"},
+    "POST /account/addresses": ADDRESS_FORM,
+    "POST /account/addresses/{address_id}/delete": {},
+    "POST /join": {"token": "{invitation_token}"},
+    "POST /account/delete": {"password": "{password}"},
+    "POST /admin/stores/{store_id}/{action}": {"platform_fee_bps": "150"},
+    "POST /pay/simulate/{order_id}": {},
+    "POST /admin/jobs/{job_id}/retry": {},
+    "POST /sell": {"name": "{new_name}", "slug": "{new_slug}", "form_key": "{form_key}"},
+    "POST /seller/store": {
+        "name": "{new_name}",
+        "description": "Weaves from Chanderi",
+        "is_published": "on",
+        "price_visibility": "members",
+    },
+    "POST /seller/store/location": {"pin_code": "{pin_code}", "delivery_radius_km": "10"},
+    "POST /seller/products/new": PRODUCT_FORM,
+    "POST /seller/products/{product_id}": PRODUCT_FORM,
+    "POST /seller/products/{product_id}/variants": VARIANT_FORM,
+    "POST /seller/variants/{variant_id}": VARIANT_FORM | {"product_id": "{product_id}"},
+    "POST /seller/variants/{variant_id}/stock": {
+        "kind": "receipt",
+        "quantity": "1",
+        "form_key": "{form_key}",
+    },
+    IMAGE_MOVE: {"direction": "right"},
+    "POST /seller/products/{product_id}/images/{image_id}/delete": {},
+    "POST /seller/orders/{order_id}/{action}": {"form_key": "{form_key}"},
+    "POST /seller/returns/{return_id}/{action}": {"form_key": "{form_key}"},
+    "POST /seller/members/{membership_id}/{action}": {},
+    "POST /seller/invitations": {"label": "{new_name}", "days": "7"},
+    "POST /seller/invitations/{invitation_id}/revoke": {},
+    "POST /pin": {"pin_code": "{pin_code}"},
+    "POST /s/{slug}/join": {"form_key": "{form_key}"},
+    "POST /wishlist/toggle": {"product_id": "{product_id}"},
+    "POST /bag/add": {"variant_id": "{variant_id}", "product_id": "{product_id}", "quantity": "1"},
+    "POST /bag/update": {"variant_id": "{variant_id}", "quantity": "1"},
+    WEB_CHECKOUT: ADDRESS_FORM | {"address_id": "new", "form_key": "{form_key}"},
+    "POST /orders/{order_id}/cancel": {"form_key": "{form_key}"},
+    "POST /orders/{order_id}/return": {"reason": "Colour differs", "form_key": "{form_key}"},
+}
+ROUTE_PATH_VALUES: dict[str, dict[str, str]] = {
+    "POST /admin/stores/{store_id}/{action}": {"action": "fee"},
+    "POST /seller/orders/{order_id}/{action}": {"action": "ship", "order_id": "paid"},
+    "POST /seller/returns/{return_id}/{action}": {"action": "approve"},
+    "POST /seller/members/{membership_id}/{action}": {"action": "approve"},
+    "POST /orders/{order_id}/return": {"order_id": "delivered"},
+    "GET /v1/orders/{order_id}/return": {"order_id": "returned"},
 }
 
 
@@ -166,12 +243,33 @@ class Tenant:
     address: Address
 
 
+def without_echoes(response: Any) -> str:
+    sent = response.request.url
+    page = sent.path
+    here = f"{page}?{sent.query.decode()}" if sent.query else page
+    shown: str = response.text
+    for echo in (f"Page%3A%20{quote(page)}", f"next={quote(here, safe='')}"):
+        shown = shown.replace(echo, "")
+    return shown
+
+
+def succeeded(response: Any) -> bool:
+    if response.is_success:
+        return True
+    if response.status_code != 303:
+        return False
+    location = response.headers.get("location", "")
+    flashed = any(FLASH_COOKIE in cookie for cookie in response.headers.get_list("set-cookie"))
+    return flashed or location.startswith("/pay?order=")
+
+
 @dataclass
 class VictimOrders:
     pending: str
     paid: str
     shipped: str
     delivered: str
+    returned: str
     requested_return: str
     approved_return: str
     address: str
@@ -191,7 +289,7 @@ class VictimOrders:
 
     @property
     def secrets(self) -> set[str]:
-        ids = {self.pending, self.paid, self.shipped, self.delivered}
+        ids = {self.pending, self.paid, self.shipped, self.delivered, self.returned}
         return ids | {self.requested_return, self.approved_return, self.address, *self.payment_ids}
 
 
@@ -229,6 +327,7 @@ class World:
             "image_id": str(shop.members_only.image.id),
             "address_id": str(self.victim.address.id),
             "slug": self.victim.store.slug,
+            "category": "other",
             "key": shop.members_only.image.key,
             "width": "320",
             "pin_code": shop.pin.pin_code,
@@ -361,6 +460,7 @@ def placeholder_value(name: str, actor: Actor, world: World, mode: Mode) -> Any:
         "variant_id": str(world.victim.shop.members_only.variant.id),
         "image_id": str(world.victim.shop.members_only.image.id),
         "product_id": str(world.victim.shop.members_only.product.id),
+        "form_key": secrets.token_hex(8),
     }
     if name not in values:
         raise SuiteSetupError(f"unknown example placeholder {{{name}}}")
@@ -376,7 +476,20 @@ def resolve(value: Any, actor: Actor, world: World, mode: Mode) -> Any:
     return placeholder_value(match.group(1), actor, world, mode) if match else value
 
 
+def is_web_form(case: RouteCase) -> bool:
+    return case.method == "POST" and not case.path.startswith("/v1")
+
+
+def form_for(case: RouteCase, actor: Actor, world: World, mode: Mode) -> dict[str, str]:
+    if case.name not in WEB_FORMS:
+        raise SuiteSetupError(f"{case.name}: add the route's form fields to WEB_FORMS")
+    form: dict[str, str] = resolve(WEB_FORMS[case.name], actor, world, mode)
+    return form
+
+
 def body_for(case: RouteCase, actor: Actor, world: World, mode: Mode) -> Any:
+    if is_web_form(case):
+        return form_for(case, actor, world, mode)
     body_field = case.route.body_field if isinstance(case.route, APIRoute) else None
     if body_field is None:
         return None
@@ -397,6 +510,11 @@ def path_for(case: RouteCase, world: World) -> str:
     if world.orders is not None:
         values["order_id"] = world.orders.for_path(case.path)
         values["return_id"] = world.orders.return_for(case.path)
+    for param, wanted in ROUTE_PATH_VALUES.get(case.name, {}).items():
+        if param != "order_id":
+            values[param] = wanted
+        elif world.orders is not None:
+            values[param] = getattr(world.orders, wanted)
     path = case.path
     for param in case.path_params:
         if param not in values:
@@ -556,6 +674,12 @@ class LeakSuite:
             return await self.api.call(
                 case.method, url, token=actor.token, headers=upload, content=UPLOAD_BYTES
             )
+        if is_web_form(case):
+            form = {"Content-Type": "application/x-www-form-urlencoded"} | (headers or {})
+            content = urlencode(body).encode("utf-8")
+            return await self.api.call(
+                case.method, url, token=actor.token, headers=form, content=content
+            )
         return await self.api.call(case.method, url, token=actor.token, json=body, headers=headers)
 
     async def probe(self, case: RouteCase, name: str, world: World) -> list[str]:
@@ -564,10 +688,9 @@ class LeakSuite:
         response = await self.send(case, actor, world, Mode.PROBE)
         after = await snapshot(self.engine, world)
         where = f"{case.name} as {name} on {world.state} store"
+        shown = without_echoes(response)
         found = [
-            f"{where}: exposes {secret!r}"
-            for secret in self.secrets_of(world)
-            if secret in response.text
+            f"{where}: exposes {secret!r}" for secret in self.secrets_of(world) if secret in shown
         ]
         found += [f"{where}: {problem}" for problem in changes(actor, before, after)]
         if response.status_code >= 500:
@@ -581,7 +704,7 @@ class LeakSuite:
                 secret in response.text for secret in self.secrets_of(world)
             ):
                 result.insider_saw_secret = True
-            if response.is_success:
+            if succeeded(response):
                 return True
         return False
 
@@ -670,6 +793,7 @@ class LeakSuite:
             ids[1],
             ids[2],
             ids[3],
+            ids[4],
             requested,
             approved,
             address,
@@ -698,11 +822,39 @@ class LeakSuite:
                     name = object_key(item.image.key, width)
                     await store.put(name, UPLOAD_BYTES, "image/webp")
 
+    async def fill_cart(self, world: World) -> None:
+        await self.api.call(
+            "PUT",
+            "/v1/me/cart",
+            token=world.victim.member.token,
+            json={"variant_id": str(world.victim.shop.members_only.variant.id), "quantity": 1},
+        )
+
+    async def second_image(self, world: World) -> None:
+        product_id = world.victim.shop.members_only.product.id
+        await self.api.call(
+            "POST",
+            f"/v1/seller/products/{product_id}/images",
+            token=world.victim.owner.token,
+            headers={"Content-Type": "image/png", IDEMPOTENCY_HEADER: secrets.token_hex(8)},
+            content=UPLOAD_BYTES,
+        )
+
+    async def fresh_rate_limits(self) -> None:
+        async with self.engine.begin() as connection:
+            await connection.execute(text("SELECT set_config('app.role', 'system', true)"))
+            await connection.execute(text("DELETE FROM platform.rate_limit_counters"))
+
     async def prepare(self, case: RouteCase, world: World) -> None:
+        await self.fresh_rate_limits()
         await self.stock(world)
         await self.store_images(world)
-        if any(marker in case.path for marker in ORDER_ROUTE_MARKERS):
+        if case.name == WEB_CHECKOUT:
+            await self.fill_cart(world)
+        elif any(marker in case.path for marker in ORDER_ROUTE_MARKERS):
             await self.place_orders(world)
+        if case.name == IMAGE_MOVE:
+            await self.second_image(world)
         if "{job_id}" in case.path:
             await self.bury_a_job(world)
 
