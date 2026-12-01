@@ -170,3 +170,60 @@ TigerBeetle runs one replica (ADR 0012); its data file is `/data/0_0.tigerbeetle
   NULL WHERE status = 'applied'` as `haatly_ops`); the reconciler replays them with their
   deterministic ids (ADR 0014). Check that `ledger.drift` stays empty and the daily
   reconciliation reports no `ledger_mismatch`.
+
+## Prepare a new server
+
+Who: the owner, once per VM (Ubuntu 24.04, 2 vCPU and 4 GB RAM or more).
+
+1. As root on the VM: `sh deploy/bootstrap.sh "<your ssh public key>"` (copy the file there with
+   `scp`). It installs Docker from Docker's repository, creates the `deploy` user with your key,
+   turns off SSH passwords and root login, enables the firewall (22, 80, 443), fail2ban for SSH,
+   unattended upgrades, and the nightly backup timer (02:30 IST).
+2. As `deploy`: put `.env` in `/srv/haatly` from `docker/prod.env.example`; every value must be
+   filled (see `docs/configuration.md`). Generate secrets with `openssl rand -hex 24`.
+   `HAATLY_BACKUP_PASSPHRASE` encrypts backups: keep a copy outside the server, or the backups
+   cannot be read.
+3. Check: `ssh deploy@<vm> docker ps` works; `sudo ufw status` lists only 22, 80 and 443.
+
+## Deploy and roll back
+
+From the development machine, with everything committed:
+
+```powershell
+./deploy.ps1 -Server <vm address>
+```
+
+It builds `haatly:<commit>` and the Postgres image, copies them over SSH, copies the compose
+files, runs `docker compose up -d --wait` (migrations first) and checks `/ready` inside the API
+container. If any step fails it starts the previous image again. To roll back on purpose:
+
+```powershell
+./deploy.ps1 -Server <vm address> -Rollback
+```
+
+Migrations are forward-only (L9): rolling back the code after a migration runs the old code on
+the new schema. Every migration so far only adds; keep it that way, or restore from backup.
+
+## Nightly backups
+
+`deploy/backup.sh` (systemd timer `haatly-backup.timer`) writes two encrypted objects to the
+`HAATLY_BACKUP_BUCKET` bucket and keeps the newest `HAATLY_BACKUP_KEEP` (30) of each:
+
+- `postgres/<time>.dump.enc`: `pg_dump --format=custom`, AES-256 (OpenSSL, PBKDF2, 600 000
+  rounds) with `HAATLY_BACKUP_PASSPHRASE`.
+- `tigerbeetle/<time>.tar.enc`: a cold copy of the data volume. The API, worker and TigerBeetle
+  stop for the copy (about a minute) and start again even if the copy fails.
+
+WAL-G archiving (above) gives point-in-time recovery on top of these nightly dumps.
+
+Check: `systemctl list-timers haatly-backup.timer` shows the next run;
+`journalctl -u haatly-backup` ends with `backup <time> uploaded`.
+
+## Restore drill
+
+Run monthly, and before trusting a new server: `sh deploy/restore-drill.sh` on the server (or
+on local staging with the same `.env`). It downloads the newest dumps, restores them into a
+separate compose project `haatly-drill` without touching production, checks that TigerBeetle
+answers and prints counts of users, orders and products with the time taken, then removes the
+drill project. Record the time in the build log.
+

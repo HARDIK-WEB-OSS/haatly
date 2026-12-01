@@ -21,10 +21,10 @@ upload() {
 
 $COMPOSE exec -T postgres pg_dump --format=custom --no-owner -U postgres haatly | encrypt | upload "postgres/${STAMP}.dump.enc"
 
-$COMPOSE stop tigerbeetle
-trap '$COMPOSE start tigerbeetle' EXIT
+$COMPOSE stop api worker tigerbeetle
+trap '$COMPOSE start tigerbeetle api worker' EXIT
 docker run --rm -v haatly-prod_tigerbeetle-data:/data:ro alpine:3.20 tar -C /data -cf - . | encrypt | upload "tigerbeetle/${STAMP}.tar.enc"
-$COMPOSE start tigerbeetle
+$COMPOSE start tigerbeetle api worker
 trap - EXIT
 
 $COMPOSE run --rm -T --no-deps api haatly-objects prune postgres/ "$KEEP"
