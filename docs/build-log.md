@@ -247,3 +247,19 @@ Next: M7.
 - Next: rerun tests/security; fix any leaks or 500s from web routes; commit to main; run
   `./tasks.ps1 e2e` (journeys, screenshots, Lighthouse); `./tasks.ps1 android-build`; deploy.ps1
   with rollback; runbook; staging proof with compose.prod.yaml; full `./tasks.ps1 check`.
+
+## 2026-12-01: security rerun, web page-size fix
+
+- Rerun of tests/security: price-field scan 184 routes x 4 foreign actors x 3 states = 2208
+  cases, 15 failures; the first is `GET /account/memberships` -> 500, not a price leak. Cause:
+  the website asked the API for `limit=200`, above `MAX_PAGE_SIZE` (100); the API answered
+  422 and the page 500. The same request on the seller dashboard and store page failed silently
+  (0 join requests, no membership badge).
+- Fix: `Internal.every()` follows the API cursor 100 at a time (cap 1000); the memberships,
+  seller members, seller dashboard and store pages use it. Red first: new
+  `test_membership_pages_show_memberships` failed with 500, then passed; tests/web 11 passed;
+  ruff, mypy, comment checker green.
+- Two reruns of the price scan were stopped by the host for low memory (about 1.7 GB free;
+  Docker VM limit 7.9 GB). Whether the other 14 failures share this cause is not yet shown.
+- Next: rerun the price scan alone with more memory free, then the leak and RLS suites and
+  test_entrypoints, then commit to main and continue with `./tasks.ps1 e2e`.

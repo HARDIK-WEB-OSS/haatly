@@ -210,9 +210,8 @@ async def delete_address(address_id: UUID, visit: VisitDep) -> Response:
 @router.get("/account/memberships")
 async def memberships(request: Request, visit: VisitDep) -> Response:
     visit.require()
-    page = await visit.api.get("/me/memberships", {"limit": 200})
     stores: list[dict[str, Any]] = []
-    for item in page["items"]:
+    for item in await visit.api.every("/me/memberships"):
         store = await visit.api.maybe(f"/stores/{item['store_id']}")
         stores.append({"membership": item, "store": store})
     return html(request, "account/memberships.html", visit.page(entries=stores))

@@ -71,8 +71,8 @@ async def open_store(request: Request, visit: VisitDep) -> Response:
 async def dashboard(request: Request, visit: VisitDep) -> Response:
     if (blocked := await guard(visit)) is not None:
         return blocked
-    members = await visit.api.maybe("/seller/members", {"limit": 200}) or {"items": []}
-    pending = [m for m in members["items"] if m["status"] == "pending"]
+    members = await visit.api.every_or_none("/seller/members")
+    pending = [m for m in members if m["status"] == "pending"]
     to_ship: list[Any] = []
     low: list[Any] = []
     statement = None
@@ -384,7 +384,7 @@ async def return_action(
 
 
 async def members_view(request: Request, visit: Visit, link: str) -> Response:
-    found = await visit.api.get("/seller/members", {"limit": 200})
+    found = {"items": await visit.api.every("/seller/members")}
     invitations = await visit.api.get("/seller/invitations", {"limit": 100})
     context = seller_page(
         visit,

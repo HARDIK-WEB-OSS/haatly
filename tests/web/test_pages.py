@@ -116,6 +116,22 @@ async def test_members_only_prices_never_reach_the_page(api: Api, seeder: Seeder
     assert "Secret lehenga" in (await page(api, f"/s/{store.slug}", member)).text
 
 
+async def test_membership_pages_show_memberships(api: Api, seeder: Seeder) -> None:
+    owner, store = await shop_with_owner(seeder)
+    member = await seeder.user("member")
+    asker = await seeder.user("asker")
+    await seeder.membership(store, member, MembershipLevel.CONNECTED, MembershipStatus.ACTIVE)
+    await seeder.membership(store, asker, MembershipLevel.CONNECTED, MembershipStatus.PENDING)
+    listed = await page(api, "/account/memberships", member)
+    assert_page(listed)
+    assert store.name in listed.text
+    assert "You are a member" in (await page(api, f"/s/{store.slug}", member)).text
+    assert "Request sent" in (await page(api, f"/s/{store.slug}", asker)).text
+    assert_page(await page(api, "/seller/members", owner))
+    dashboard = (await page(api, "/seller", owner)).text
+    assert re.search(r"Join requests</p><p[^>]*>1<", dashboard)
+
+
 async def test_sign_in_and_register_through_forms(api: Api, seeder: Seeder) -> None:
     buyer = await seeder.user("buyer")
     wrong = await post(api, "/login", ANONYMOUS, email=buyer.email, password="nope-nope-nope")

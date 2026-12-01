@@ -9,6 +9,8 @@ from haatly.identity.public import SESSION_COOKIE
 from haatly.platform.public import IDEMPOTENCY_HEADER
 
 API = "/v1"
+PAGE_LIMIT = 100
+EVERY_LIMIT = 1000
 
 
 class ApiFailure(Exception):
@@ -89,6 +91,22 @@ class Internal:
         if not response.is_success:
             raise failure_of(response)
         return response.json()
+
+    async def every(self, path: str, params: Any = None) -> list[Any]:
+        wanted = {**(params or {}), "limit": PAGE_LIMIT}
+        items: list[Any] = []
+        while True:
+            page = await self.get(path, wanted)
+            items += page["items"]
+            if page.get("next") is None or len(items) >= EVERY_LIMIT:
+                return items[:EVERY_LIMIT]
+            wanted = {**wanted, "after": page["next"]}
+
+    async def every_or_none(self, path: str, params: Any = None) -> list[Any]:
+        try:
+            return await self.every(path, params)
+        except ApiFailure:
+            return []
 
     async def maybe(self, path: str, params: Any = None) -> Any:
         response = await self.send("GET", path, Sent(params=params))

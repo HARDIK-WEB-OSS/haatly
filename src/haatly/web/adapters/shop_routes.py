@@ -158,8 +158,8 @@ async def store_page(slug: str, request: Request, visit: VisitDep) -> Response:
     page = await visit.api.maybe("/browse", {"store": store["id"], "limit": 48}) or {"items": []}
     membership = None
     if visit.signed_in:
-        mine = await visit.api.maybe("/me/memberships", {"limit": 200}) or {"items": []}
-        membership = next((m for m in mine["items"] if m["store_id"] == store["id"]), None)
+        mine = await visit.api.every_or_none("/me/memberships")
+        membership = next((m for m in mine if m["store_id"] == store["id"]), None)
     context = visit.page(store=store, page=page, membership=membership)
     return html(request, "shop/store.html", context)
 
