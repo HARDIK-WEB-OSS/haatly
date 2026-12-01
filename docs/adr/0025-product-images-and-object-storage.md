@@ -1,6 +1,6 @@
 # 0025 Product images and object storage
 
-- Status: Accepted
+- Status: Implemented (b7b43f9)
 - Date: 2026-11-30
 
 ## Context

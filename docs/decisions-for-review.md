@@ -81,3 +81,17 @@ why; where it is recorded.
 27. Admin user lookup adds an admin read policy on `identity.users` and writes an audit row per
     lookup; alternative: a `SECURITY DEFINER` function; why: admins already read stores the same
     way, and every lookup is audited.
+28. The website reads API lists through `Internal.every()`, 100 per page up to 1000, instead of
+    asking above the API's page-size cap; ADR 0028.
+29. The leak suite and price scan send website forms as form posts with declared example fields
+    (`WEB_FORMS`); a website form route without an entry fails the suite. A form control counts
+    as working when it answers 2xx, or 303 with a flash message or to the payment page; ADR 0028.
+30. The suites ignore exactly two echoes of the requester's own URL: the "Report a problem"
+    mail body and the sign-in `next` link. Any other appearance of a victim value still counts.
+31. The suites clear rate-limit counters when they prepare each route, as they already build a
+    fresh world per route; the limits keep their own tests.
+32. `/v1/stock-states` returns only the variants the caller can see, instead of filling
+    `out_of_stock` for every requested id; ADR 0026.
+33. Sign-in links and `require()` return to the page the form was on (same-site Referer) after a
+    POST, or `/`; `safe_next` also refuses `/\` targets (an open redirect); ADR 0028.
+34. API 400 and 422 answers render as "Check what you entered" pages instead of 500.

@@ -1,6 +1,6 @@
 # 0023 Email, account recovery, privacy and logging
 
-- Status: Accepted
+- Status: Implemented (5ef91d4, e26f439)
 - Date: 2026-11-22
 
 ## Context

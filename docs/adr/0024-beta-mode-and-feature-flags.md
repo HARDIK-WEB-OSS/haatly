@@ -1,6 +1,6 @@
 # 0024 Beta mode: checkout behind a feature flag
 
-- Status: Accepted
+- Status: Implemented (e26f439)
 - Date: 2026-11-30
 
 ## Context
