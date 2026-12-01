@@ -263,3 +263,23 @@ Next: M7.
   Docker VM limit 7.9 GB). Whether the other 14 failures share this cause is not yet shown.
 - Next: rerun the price scan alone with more memory free, then the leak and RLS suites and
   test_entrypoints, then commit to main and continue with `./tasks.ps1 e2e`.
+
+## 2026-12-01: security suites green (ad4309f … 18cb796)
+
+- Price-field scan: 184 routes x 4 foreign actors x 3 store states = 2208 cases, 0 leaks,
+  2 passed (19 min). RLS leak suite: 2208 cases, 0 leaks; with test_entrypoints 17 passed (18 min).
+- What it took: the 15 failures were 500s from the `limit=200` bug (6e8bc10). The suites then
+  listed 39 website form routes as uncovered: they had no form bodies, and forms answer 303.
+  `WEB_FORMS` now declares every form route and a missing one fails the suite (it found
+  `POST /admin/jobs/{job_id}/retry`). The RLS suite then reported 114 leaks; the causes were:
+  - `/v1/stock-states` reported `out_of_stock` for every requested id, including hidden ones.
+    Red test `tests/inventory/integration/test_stock_states.py` (2 failed), fixed in
+    `Availability.states`, inventory 34 passed. The SQL function was already correct.
+  - Echoes of the requester's own URL (Report-a-problem mail body, sign-in `next`). Sign-in
+    after a POST now returns to the form's page, not the POST URL; `safe_next` refused `//` but
+    not `/\` (open redirect) — fixed; red test `tests/web/test_return_paths.py`, 13 passed.
+  - Register/forgot became uncovered in the full run because of the 10/hour per-IP limits; the
+    suite clears counters per route.
+- Memory: background runs were killed twice by the host; foreground waits avoid that.
+- Next (wrap-up prompt of 2026-12-01): scope freeze and flags, full `./tasks.ps1 check`, E2E on
+  desktop and mobile, Android build, prod-compose staging, restore drill, deploy dry run.
