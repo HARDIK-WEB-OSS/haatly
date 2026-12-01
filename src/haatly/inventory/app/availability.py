@@ -18,7 +18,4 @@ class Availability:
             return {}
         async with self.uow_factory(context) as uow:
             found = await uow.levels.states(variant_ids)
-        known = {variant_id: StockState(state) for variant_id, state in found.items()}
-        return {
-            variant_id: known.get(variant_id, StockState.OUT_OF_STOCK) for variant_id in variant_ids
-        }
+        return {variant_id: StockState(state) for variant_id, state in found.items()}

@@ -58,3 +58,9 @@ end to end (ADR 0016), and stock counts are the seller's business.
 - Sellers must re-file old products from `other` into a category.
 - The price sort is stable for each viewer, but two viewers may see different orders (a member
   sees members-only prices in order; a non-member sees those products last).
+
+## Decided autonomously (2026-12-01)
+
+`/v1/stock-states` answers only for variants the caller can see; ids that are hidden or do not
+exist are left out instead of being reported `out_of_stock`. The product page already treats a
+missing state as out of stock. Test: `tests/inventory/integration/test_stock_states.py`.
