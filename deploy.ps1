@@ -11,10 +11,12 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Set-Location $PSScriptRoot
 $Target = "$User@$Server"
+$SshOptions = @('-o', 'StrictHostKeyChecking=accept-new', '-o', 'ServerAliveInterval=30')
+$Platform = 'linux/amd64'
 
 function Invoke-Remote {
     param([string]$Command)
-    & ssh $Target $Command
+    & ssh @SshOptions $Target $Command
     if ($LASTEXITCODE -ne 0) {
         throw "remote command failed ($LASTEXITCODE): $Command"
     }
@@ -22,11 +24,43 @@ function Invoke-Remote {
 
 function Get-RemoteText {
     param([string]$Command)
-    $output = & ssh $Target $Command
+    $output = & ssh @SshOptions $Target "$Command 2>/dev/null"
     if ($LASTEXITCODE -ne 0) {
         return ''
     }
     return ($output -join "`n").Trim()
+}
+
+function Assert-ServerReady {
+    $missing = Get-RemoteText "test -f $AppDir/.env && docker info >/dev/null && echo ok"
+    if ($missing -ne 'ok') {
+        throw "the server needs $AppDir/.env and a working 'docker' for $User (run deploy/bootstrap.sh first)"
+    }
+}
+
+function Get-LocalImageId {
+    param([string]$Name)
+    return (& docker image inspect --format '{{.Id}}' $Name).Trim()
+}
+
+function Send-Image {
+    param([string]$Name)
+    Write-Host "Copying $Name to $Server"
+    $ssh = "ssh " + ($SshOptions -join ' ') + " $Target docker load"
+    & cmd /c "docker save $Name | $ssh"
+    if ($LASTEXITCODE -ne 0) { throw "copying $Name failed" }
+}
+
+function Send-PostgresImage {
+    param([string]$Name)
+    $local = Get-LocalImageId $Name
+    $remote = Get-RemoteText "docker image inspect --format '{{.Id}}' haatly-postgres:prod"
+    if ($remote -ne $local) {
+        Send-Image $Name
+        Invoke-Remote "docker tag $Name haatly-postgres:prod"
+    } else {
+        Write-Host 'The server already has this Postgres image; not copying it again'
+    }
 }
 
 function Start-Release {
@@ -34,6 +68,7 @@ function Start-Release {
     $compose = "cd $AppDir && HAATLY_IMAGE=$Image docker compose -f compose.prod.yaml --env-file .env"
     Invoke-Remote "$compose up -d --wait --remove-orphans"
     Invoke-Remote "$compose exec -T api python -c `"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')`""
+    Invoke-Remote "docker tag $Image haatly:prod"
 }
 
 function Switch-Back {
@@ -47,6 +82,15 @@ function Switch-Back {
     Write-Host "Rolled back to $previous"
 }
 
+function Remove-OldImages {
+    param([string]$Keep, [string]$Also)
+    $keepers = @('haatly:prod', $Keep, $Also) | Where-Object { $_ } | ForEach-Object { "-e $_" }
+    Invoke-Remote ("docker images --format '{{.Repository}}:{{.Tag}}' haatly | grep -vxF " + ($keepers -join ' ') + " | xargs -r docker rmi >/dev/null 2>&1 || true")
+    Invoke-Remote "docker images --format '{{.Repository}}:{{.Tag}}' haatly-postgres | grep -vxF -e haatly-postgres:prod | xargs -r docker rmi >/dev/null 2>&1 || true"
+}
+
+Assert-ServerReady
+
 if ($Rollback) {
     Switch-Back
     return
@@ -58,18 +102,16 @@ if ($dirty) {
 }
 $sha = (& git rev-parse --short=12 HEAD).Trim()
 $image = "haatly:$sha"
-& docker build -t $image .
+& docker build --platform $Platform -t $image .
 if ($LASTEXITCODE -ne 0) { throw 'docker build failed' }
-& docker build -t "haatly-postgres:$sha" docker/postgres
+& docker build --platform $Platform -t "haatly-postgres:$sha" docker/postgres
 if ($LASTEXITCODE -ne 0) { throw 'postgres image build failed' }
 
-Write-Host "Copying $image to $Server"
-& cmd /c "docker save $image haatly-postgres:$sha | ssh $Target docker load"
-if ($LASTEXITCODE -ne 0) { throw 'copying the image failed' }
-Invoke-Remote "docker tag haatly-postgres:$sha haatly-postgres:prod"
+Send-Image $image
+Send-PostgresImage "haatly-postgres:$sha"
 
 $files = @('compose.prod.yaml', 'docker', 'deploy')
-& scp -r @files "${Target}:$AppDir/"
+& scp @SshOptions -r @files "${Target}:$AppDir/"
 if ($LASTEXITCODE -ne 0) { throw 'copying the compose files failed' }
 
 $current = Get-RemoteText "cat $AppDir/.current-image"
@@ -87,4 +129,5 @@ if ($current) {
     Invoke-Remote "echo $current > $AppDir/.previous-image"
 }
 Invoke-Remote "echo $image > $AppDir/.current-image"
+Remove-OldImages $image $current
 Write-Host "Deployed $image. Roll back with: ./deploy.ps1 -Server $Server -Rollback"
