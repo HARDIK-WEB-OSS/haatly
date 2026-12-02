@@ -325,3 +325,15 @@ Next: M7.
 - Not verified: the prod compose on a 4 GB machine (memory ceilings, TigerBeetle with 512 MiB),
   first-time TLS on the cloudapp.azure.com name, the new deploy.ps1 steps. Watch these on the
   first deploy.
+
+## 2026-12-02: CI run 46873999854 failed the strict package coverage gate
+
+- Tests passed in CI (total 96.58%); `tools/check_package_coverage.py` failed. The local report
+  of the full check showed the same gaps:
+  - `inventory/domain/availability.py` `state_of`: unused since stock states are graded in SQL;
+    removed with `LOW_STOCK`.
+  - `inventory/app/availability.py:18`: covered by `test_browse` once its assertion was fixed.
+  - `payouts/app/payouts.py:85`: the statement's non-seller guard is unreachable through the
+    API (the route answers 404 first); new service-level test.
+- Verified: browse, inventory and payouts tests 60 passed with both inventory files at 100%;
+  payouts 22 passed (35 min, machine paging) with line 85 covered.
