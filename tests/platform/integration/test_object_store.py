@@ -45,7 +45,7 @@ def s3_endpoint(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         DockerContainer(SEAWEEDFS_IMAGE)
         .with_command(
             "server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json "
-            "-master.volumeSizeLimitMB=64 -volume.max=4"
+            "-master.volumeSizeLimitMB=64 -volume.max=0"
         )
         .with_volume_mapping(str(config), "/etc/seaweedfs/s3.json")
         .with_exposed_ports(8333)
