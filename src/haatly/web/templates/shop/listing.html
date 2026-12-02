@@ -10,7 +10,7 @@
 </div>
 <form id="filters" action="{{ request.url.path }}" method="get" hx-get="{{ request.url.path }}" hx-target="#results" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change, submit" class="grid gap-6 lg:grid-cols-[240px_1fr]">
   {% if request.query_params.get("q") %}<input type="hidden" name="q" value="{{ request.query_params.get('q') }}">{% endif %}
-  <details class="card self-start p-4 lg:open:block" open>
+  <details class="card self-start p-4" data-filters>
     <summary class="cursor-pointer text-sm font-bold uppercase tracking-wide">Filters</summary>
     <div class="mt-4 space-y-5 text-sm">
       <fieldset>

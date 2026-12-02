@@ -134,6 +134,13 @@
     });
   }
 
+  function filtersOpenOnWideScreens() {
+    var panel = document.querySelector("[data-filters]");
+    if (panel && window.matchMedia("(min-width: 1024px)").matches) {
+      panel.open = true;
+    }
+  }
+
   function registerWorker() {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(function () { return null; });
@@ -141,6 +148,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    filtersOpenOnWideScreens();
     rememberProduct();
     showRecent();
     confirmations();
