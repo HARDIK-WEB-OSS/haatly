@@ -11,8 +11,6 @@ prices from non-members end to end.
 Python 3.12 · FastAPI · SQLAlchemy 2.0 async + asyncpg · PostgreSQL 16 (PostGIS, pg_trgm) ·
 TigerBeetle · Jinja + HTMX · Caddy · Docker Compose.
 
-Architecture decisions live in [`docs/adr/`](docs/adr).
-
 ## Development (Windows + PowerShell)
 
 Prerequisites: Docker Desktop, and uv (`winget install --id astral-sh.uv -e`).
@@ -28,9 +26,6 @@ Prerequisites: Docker Desktop, and uv (`winget install --id astral-sh.uv -e`).
 ```
 
 Other tasks: `test`, `lint`, `typecheck`, `migrate-roundtrip`, `smoke`, `hooks`, `make-admin`, `import-pins`.
-
-Working rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md), and operational procedures in
-[`docs/runbook.md`](docs/runbook.md).
 
 ## Data attribution
 

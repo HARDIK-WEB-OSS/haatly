@@ -17,3 +17,6 @@ coverage.xml
 coverage.json
 build/
 .hypothesis/
+docs/
+CONTRIBUTING.md
+load/
