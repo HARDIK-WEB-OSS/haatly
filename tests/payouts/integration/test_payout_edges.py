@@ -11,7 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from haatly.ledger.public import IntentStatus, LedgerUnavailableError
 from haatly.payments.public import RazorpayHttp, razorpay_client
-from haatly.payouts.public import PayoutRefusedError, PayoutStatus, RazorpayRoute, SimulatedPayouts
+from haatly.payouts.public import (
+    NotASellerError,
+    PayoutRefusedError,
+    PayoutStatus,
+    RazorpayRoute,
+    SimulatedPayouts,
+)
 from haatly.platform.public import ActorRole, Job, SystemClock, TenantContext, Uuid7Source
 from haatly.reconciliation.app.reconciliation import held_balance
 from haatly.services import Commerce, prune_handler
@@ -255,3 +261,12 @@ async def test_the_seller_statement_shows_ready_and_paid_out_money(
     assert [(p["status"], p["orders"]) for p in after["payouts"]] == [("paid", 1)]
     buyer = await seeder.user("buyer")
     assert (await api.call("GET", "/v1/seller/payouts", token=buyer.token)).status_code == 404
+
+
+async def test_the_payout_statement_refuses_anyone_but_a_seller(
+    seeder: Seeder, commerce: Commerce
+) -> None:
+    buyer = await seeder.user("buyer")
+    assert buyer.user_id is not None
+    with pytest.raises(NotASellerError):
+        await commerce.payouts.statement(TenantContext(ActorRole.BUYER, buyer.user_id))
