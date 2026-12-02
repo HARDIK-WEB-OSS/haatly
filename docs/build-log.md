@@ -309,3 +309,19 @@ Next: M7.
 - PayPal: requested, then deferred by the owner; nothing built.
 - Next: free memory, rerun the full check and E2E, then prod-compose staging, restore drill and
   deploy dry run.
+
+## 2026-12-02: Azure for Students deploy preparation (files only, nothing run)
+
+- On the owner's instruction no tests, containers, builds or checks were run for this step
+  (commit hooks ran as usual).
+- Production compose: SMTP settings passed to the app; memory ceilings for a 4 GB B2s VM;
+  Postgres sized (60 connections, 192 MB shared buffers); TigerBeetle cache grid 512 MiB.
+- `docker/prod.env.example`: SMTP email, `HAATLY_ARCHIVE_MODE=off`, 512 MiB grid cache.
+- Startup with checkout off and empty Razorpay keys needed no change: payment settings are read
+  only when checkout is on (`test_production_starts_without_any_razorpay_setting`).
+- `deploy.ps1` for a fresh server: host key on first connect, `.env` and Docker check, linux/amd64
+  builds, `haatly:prod` tag, unchanged Postgres image not re-sent, old images removed.
+- `deploy/bootstrap.sh`: 2 GB swap file. Runbook: Azure steps and the server make-admin command.
+- Not verified: the prod compose on a 4 GB machine (memory ceilings, TigerBeetle with 512 MiB),
+  first-time TLS on the cloudapp.azure.com name, the new deploy.ps1 steps. Watch these on the
+  first deploy.

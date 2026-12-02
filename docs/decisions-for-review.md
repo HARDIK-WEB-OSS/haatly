@@ -95,3 +95,12 @@ why; where it is recorded.
 33. Sign-in links and `require()` return to the page the form was on (same-site Referer) after a
     POST, or `/`; `safe_next` also refuses `/\` targets (an open redirect); ADR 0028.
 34. API 400 and 422 answers render as "Check what you entered" pages instead of 500.
+35. Azure B2s (4 GB) sizing: memory ceilings per service (Postgres 768 MB with 60 connections and
+    192 MB shared buffers, TigerBeetle 1280 MB with a 512 MiB grid cache, API and worker 512 MB,
+    SeaweedFS 384 MB, Caddy 128 MB) plus a 2 GB swap file from bootstrap. The TigerBeetle ceiling
+    is an estimate not measured on the VM; the runbook says how to spot and fix an OOM kill.
+36. `HAATLY_SMTP_PORT` defaults to 587 in the production compose instead of empty: the setting
+    is an integer and an empty value would stop the app from starting.
+37. `deploy.ps1` tags the live release `haatly:prod` so backups, the restore drill and one-off
+    commands use it; it skips re-sending an unchanged Postgres image and keeps only the current
+    and previous release images.

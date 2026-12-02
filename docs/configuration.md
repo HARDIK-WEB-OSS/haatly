@@ -39,7 +39,7 @@ column says what is checked.
 | `HAATLY_TIGERBEETLE_TIMEOUT_SECONDS` | `5` | Client timeout |
 | `HAATLY_LEDGER_BACKSTOP_SECONDS` | `30` | When an unapplied intent is retried by a job |
 | `HAATLY_LEDGER_RECONCILE_EVERY_SECONDS` | `60` | Intent reconciler period |
-| `HAATLY_TIGERBEETLE_CACHE_GRID` | `1GiB` (prod) | Replica grid cache (compose only) |
+| `HAATLY_TIGERBEETLE_CACHE_GRID` | `512MiB` (prod) | Replica grid cache (compose only); sized for a 4 GB VM |
 | `TIGERBEETLE_DEVELOPMENT` | empty in prod | Development mode for the replica (compose only) |
 
 ## Payments (Razorpay)
@@ -101,7 +101,7 @@ The payment settings are read only when `HAATLY_FEATURE_CHECKOUT=true`.
 |---|---|
 | `HAATLY_DOMAIN` | The domain Caddy serves and gets a certificate for |
 | `HAATLY_ACME_EMAIL` | Contact for Let's Encrypt |
-| `HAATLY_ARCHIVE_MODE` | Postgres WAL archiving (`on`) |
+| `HAATLY_ARCHIVE_MODE` | Postgres WAL archiving: `on` (compose default) needs a WAL-G target in `WALG_S3_PREFIX` or `WALG_FILE_PREFIX`; `off` (the example `.env`) when there is none, or WAL files pile up |
 | `WALG_S3_PREFIX`, `WALG_FILE_PREFIX`, `WALG_COMPRESSION_METHOD` | WAL-G target (ADR 0012) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT` | WAL-G object storage credentials |
 | `COMPOSE_PROFILES` | `local-s3` runs SeaweedFS on the server; leave empty with external S3 |

@@ -30,6 +30,18 @@ operator does it with the break-glass database role, `haatly_ops` (ADR 0002, ADR
 
 The email is matched after trimming and lower-casing, like at login.
 
+**On the production server.** Postgres is reachable only inside Docker, so run the command in a
+one-off `api` container. The app containers do not carry the ops password; pass it from `.env`
+for this one command:
+
+```sh
+ssh deploy@<domain>
+cd /srv/haatly
+docker compose -f compose.prod.yaml --env-file .env run --rm --no-deps -T   -e HAATLY_DB_OPS_PASSWORD="$(sed -n 's/^HAATLY_DB_OPS_PASSWORD=//p' .env)"   api python -m haatly.identity.adapters.make_admin person@example.com
+```
+
+`haatly:prod` is the image of the live release; `deploy.ps1` tags it on every deploy and rollback.
+
 **Check it**
 
 - The person signs out and in again. `GET /me` returns `"is_admin": true`.
@@ -109,8 +121,9 @@ plus WAL-G v3.0.10, checksum-verified at build), `docker/seccomp/io-uring.json`,
    compose.prod.yaml ps` shows `api` healthy and `worker` running.
 6. Make the first admin (see "Make a user an admin"), connecting to the production database.
 
-The API refuses to start in production without trusted proxies, strong secrets, Razorpay keys
-and a real email provider; read `docker compose logs api` if it exits.
+The API refuses to start in production without trusted proxies, strong secrets and a real email
+provider, and without the three Razorpay keys when `HAATLY_FEATURE_CHECKOUT=true`. With checkout
+off the Razorpay values may stay empty. Read `docker compose logs api` if it exits.
 
 ## Database migrations and downgrades (review finding L9)
 
@@ -179,11 +192,61 @@ Who: the owner, once per VM (Ubuntu 24.04, 2 vCPU and 4 GB RAM or more).
    `scp`). It installs Docker from Docker's repository, creates the `deploy` user with your key,
    turns off SSH passwords and root login, enables the firewall (22, 80, 443), fail2ban for SSH,
    unattended upgrades, and the nightly backup timer (02:30 IST).
-2. As `deploy`: put `.env` in `/srv/haatly` from `docker/prod.env.example`; every value must be
-   filled (see `docs/configuration.md`). Generate secrets with `openssl rand -hex 24`.
+2. As `deploy`: put `.env` in `/srv/haatly` from `docker/prod.env.example` (see
+   `docs/configuration.md`). Fill every password, key, domain and email value; the Razorpay keys
+   (while checkout is off), the Postmark token (with SMTP), the WAL-G values (with
+   `HAATLY_ARCHIVE_MODE=off`) and `HAATLY_ANDROID_CERT_SHA256` may stay empty. Generate secrets
+   with `openssl rand -hex 24`.
    `HAATLY_BACKUP_PASSPHRASE` encrypts backups: keep a copy outside the server, or the backups
    cannot be read.
 3. Check: `ssh deploy@<vm> docker ps` works; `sudo ufw status` lists only 22, 80 and 443.
+
+## Azure for Students VM
+
+Who: the owner. Target: Ubuntu Server 24.04 LTS x64, size B2s (2 vCPU, 4 GB RAM), region Central
+India, domain `<name>.centralindia.cloudapp.azure.com`. Only free features are used: no Azure
+DNS zone, no managed database, no Blob storage.
+
+1. **Create the VM** in the Azure portal: image Ubuntu Server 24.04 LTS x64, size B2s, region
+   Central India, authentication "SSH public key", username `azureuser`.
+2. **Network security group** (VM → Networking → inbound port rules): allow TCP 22 (better: only
+   from your own IP), TCP 80 and TCP 443. Deny everything else (the default). The VM's own
+   firewall (ufw) allows the same ports after bootstrap.
+3. **DNS name label**: VM → Overview → DNS name → Configure → set the label to `<name>`. The site
+   is then `<name>.centralindia.cloudapp.azure.com`; that is `HAATLY_DOMAIN`, and
+   `HAATLY_PUBLIC_ORIGIN` is `https://<name>.centralindia.cloudapp.azure.com`. Caddy gets the TLS
+   certificate itself once ports 80 and 443 are open.
+4. **Bootstrap** from your machine (the key is the public key `deploy.ps1` will use):
+
+   ```powershell
+   scp deploy/bootstrap.sh azureuser@<domain>:~/
+   ssh azureuser@<domain> "sudo sh ~/bootstrap.sh '<contents of your .pub key>'"
+   ```
+
+   Besides the steps in "Prepare a new server" it adds a 2 GB swap file. `azureuser` keeps sudo;
+   root login and SSH passwords are turned off.
+5. **`.env`**: fill a copy of `docker/prod.env.example` on your machine, then
+   `scp .env deploy@<domain>:/srv/haatly/.env` and `ssh deploy@<domain> chmod 600 /srv/haatly/.env`.
+   For Rs 0: `HAATLY_FEATURE_CHECKOUT=false`, empty Razorpay keys, `HAATLY_ARCHIVE_MODE=off` (no
+   WAL-G bucket), `COMPOSE_PROFILES=local-s3` (SeaweedFS on the VM), `HAATLY_EMAIL_PROVIDER=smtp`
+   with a free SMTP account (for example Gmail with an app password: host `smtp.gmail.com`, port
+   587; `HAATLY_EMAIL_FROM` must be that account's address).
+6. **Deploy**: `./deploy.ps1 -Server <domain>` (see "Deploy and roll back").
+7. **First admin**: register on the site, then run the server command in "Make a user an admin".
+
+**Memory (4 GB).** Ceilings in `compose.prod.yaml`: Postgres 768 MB (`shared_buffers` 192 MB,
+60 connections), TigerBeetle 1280 MB (cache grid 512 MiB), API 512 MB, worker 512 MB, SeaweedFS
+384 MB, Caddy 128 MB. After the first deploy run `docker stats --no-stream`. If a container
+restarts with exit code 137 (`docker inspect -f '{{.State.OOMKilled}}' <container>` says `true`),
+raise that service's `mem_limit`. TigerBeetle is the first candidate.
+
+**Backups on one VM.** Nightly backups go to SeaweedFS on the same disk. They protect against
+mistakes, not against losing the VM. Copy the newest ones off the server weekly:
+
+```sh
+ssh deploy@<domain> "cd /srv/haatly && docker compose -f compose.prod.yaml --env-file .env run --rm --no-deps -T api haatly-objects latest postgres/"
+ssh deploy@<domain> "cd /srv/haatly && docker compose -f compose.prod.yaml --env-file .env run --rm --no-deps -T api haatly-objects get <key from above>" > haatly-backup.dump.enc
+```
 
 ## Deploy and roll back
 
@@ -193,9 +256,13 @@ From the development machine, with everything committed:
 ./deploy.ps1 -Server <vm address>
 ```
 
-It builds `haatly:<commit>` and the Postgres image, copies them over SSH, copies the compose
-files, runs `docker compose up -d --wait` (migrations first) and checks `/ready` inside the API
-container. If any step fails it starts the previous image again. To roll back on purpose:
+It checks that the server has `/srv/haatly/.env` and Docker, builds `haatly:<commit>` and the
+Postgres image for `linux/amd64`, copies them over SSH (the Postgres image only when it changed),
+copies the compose files, runs `docker compose up -d --wait` (migrations first), checks `/ready`
+inside the API container, tags the release `haatly:prod` (used by backups and one-off commands)
+and removes release images other than the current and previous one. If any step fails it starts
+the previous image again. The first SSH connection accepts the server's host key; a changed key
+is refused. To roll back on purpose:
 
 ```powershell
 ./deploy.ps1 -Server <vm address> -Rollback
