@@ -23,6 +23,18 @@ apt-get update
 apt-get -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 systemctl enable --now docker
 
+if ! swapon --show=NAME --noheadings | grep -qx /swapfile; then
+    if [ ! -f /swapfile ]; then
+        fallocate -l 2G /swapfile
+        chmod 0600 /swapfile
+        mkswap /swapfile
+    fi
+    swapon /swapfile
+fi
+grep -qx '/swapfile none swap sw 0 0' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+echo 'vm.swappiness=10' > /etc/sysctl.d/90-haatly.conf
+sysctl --system >/dev/null
+
 if ! id "$DEPLOY_USER" >/dev/null 2>&1; then
     adduser --disabled-password --gecos "" "$DEPLOY_USER"
 fi
