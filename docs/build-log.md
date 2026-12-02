@@ -283,3 +283,29 @@ Next: M7.
 - Memory: background runs were killed twice by the host; foreground waits avoid that.
 - Next (wrap-up prompt of 2026-12-01): scope freeze and flags, full `./tasks.ps1 check`, E2E on
   desktop and mobile, Android build, prod-compose staging, restore drill, deploy dry run.
+
+## 2026-12-02: full check, E2E and Lighthouse (2f46179 … 045bc4d)
+
+- Full `./tasks.ps1 check` (3 h 02 min under memory pressure): lint, mypy, 37 import contracts,
+  comment check and migration round trip green; tests 879 passed, 3 failed; coverage 96%.
+  The 3 failures, each fixed or explained and rerun on its own:
+  - `test_browse` expected hidden variants as `out_of_stock`; after a3583c5 they are absent,
+    which still hides their real state. Assertion updated (00a7529); browse tests pass.
+  - `test_object_store` backup command: the test SeaweedFS had `-volume.max=4`, too few for a
+    second bucket (production uses `-volume.max=0`). Matched production (4f5b1fb); 5 passed.
+  - Discovery latency p95 855 ms > 500 ms budget three hours into the loaded run; alone it
+    passed (p95 of every scenario under the budget). Budget not changed; re-measure on staging.
+- E2E (Playwright): the harness had never run. Fixed: event-loop conflicts, a worker beside the
+  live site (stock and refunds are projected by jobs), waits after saves, selectors that matched
+  another test's data. Run of 2026-12-02 12:30: 9 passed (7 journeys at 1280 and 360 px,
+  Lighthouse, PWA installable) in 5 min 30 s.
+- Lighthouse mobile: home 82/100/100, listing 82/98/100, product 97/100/100 (perf/a11y/BP).
+- UI: listing filters collapsed on phones so results come first (b45f769).
+- Screenshots: docs/screenshots/ (home, listing, product, pay, order, seller, admin at 360/1280).
+- Last E2E rerun took 2 h 57 min with the machine paging (33.9 of 39.2 GB committed): 6 passed,
+  1 timed out (mobile buy journey, which passed twice before). Not counted as a pass or a fail.
+- Android: tooling ready (Microsoft JDK 17, resumable downloads); the SDK download and build
+  are left to the owner by request.
+- PayPal: requested, then deferred by the owner; nothing built.
+- Next: free memory, rerun the full check and E2E, then prod-compose staging, restore drill and
+  deploy dry run.
