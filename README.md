@@ -27,6 +27,8 @@ Prerequisites: Docker Desktop, and uv (`winget install --id astral-sh.uv -e`).
 
 Other tasks: `test`, `lint`, `typecheck`, `migrate-roundtrip`, `smoke`, `hooks`, `make-admin`, `import-pins`.
 
+Working rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ## Data attribution
 
 PIN code locations come from the India Post pincode directory published on
