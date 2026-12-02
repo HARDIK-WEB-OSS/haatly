@@ -209,6 +209,6 @@ async def test_buyers_see_a_coarse_stock_state_for_variants_they_can_read(
         secret.id: StockState.IN_STOCK,
     }
     public = await availability.states(TenantContext(ActorRole.PUBLIC), wanted)
-    assert public[secret.id] is StockState.OUT_OF_STOCK
+    assert secret.id not in public
     assert public[plenty.id] is StockState.IN_STOCK
     assert await availability.states(buyer, []) == {}
