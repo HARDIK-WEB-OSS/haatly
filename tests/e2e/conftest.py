@@ -2,7 +2,8 @@ import asyncio
 import socket
 import threading
 import time
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Coroutine, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from haatly.platform.public import (
     create_engine,
     database_url,
 )
+from haatly.worker import built_worker
 from tests.world import PASSWORD, Seeder
 
 SCREENSHOTS = Path(__file__).resolve().parents[2] / "docs" / "screenshots"
@@ -35,6 +37,11 @@ def free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return int(probe.getsockname()[1])
+
+
+def on_own_loop[T](work: Coroutine[Any, Any, T]) -> T:
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        return worker.submit(asyncio.run, work).result()
 
 
 @dataclass
@@ -52,7 +59,7 @@ class LiveSite:
             finally:
                 await engine.dispose()
 
-        return asyncio.run(run())
+        return on_own_loop(run())
 
     def last_link(self, to: str, path: str) -> str:
         for message in reversed(self.email.sent):
@@ -60,6 +67,40 @@ class LiveSite:
                 start = message.body.index(path)
                 return message.body[start:].split()[0]
         raise AssertionError(f"no email to {to} with {path}")
+
+
+class WorkerThread:
+    def __init__(
+        self,
+        settings: Settings,
+        ledger: LedgerSettings,
+        payments: PaymentSettings,
+        objects: MemoryObjectStore,
+    ) -> None:
+        self.parts = (settings, ledger, payments, objects)
+        self.ready = threading.Event()
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.stop: asyncio.Event | None = None
+        self.thread = threading.Thread(target=lambda: asyncio.run(self.serve()), daemon=True)
+
+    async def serve(self) -> None:
+        settings, ledger, payments, objects = self.parts
+        self.loop = asyncio.get_running_loop()
+        self.stop = asyncio.Event()
+        async with built_worker(settings, ledger, payments, objects) as worker:
+            self.ready.set()
+            await worker.run(self.stop)
+
+    def __enter__(self) -> "WorkerThread":
+        self.thread.start()
+        if not self.ready.wait(timeout=60):
+            raise AssertionError("the worker did not start")
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        if self.loop is not None and self.stop is not None:
+            self.loop.call_soon_threadsafe(self.stop.set)
+        self.thread.join(timeout=30)
 
 
 @pytest.fixture(scope="session")
@@ -70,13 +111,22 @@ def site(
     origin = f"http://localhost:{port}"
     settings = migrated.model_copy(update={"public_origin": origin})
     email = MemoryEmailSender()
+    objects = MemoryObjectStore()
     app = create_app(
         settings,
         ledger=ledger_settings,
         payments=payment_settings,
-        adapters=Adapters(provider=FakeRazorpay(), email=email, objects=MemoryObjectStore()),
+        adapters=Adapters(provider=FakeRazorpay(), email=email, objects=objects),
     )
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
+    config = uvicorn.Config(
+        app,
+        host="127.0.0.1",
+        port=port,
+        log_level="warning",
+        lifespan="on",
+        timeout_keep_alive=1,
+        timeout_graceful_shutdown=5,
+    )
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -87,14 +137,16 @@ def site(
                 break
         except httpx.HTTPError:
             time.sleep(0.2)
-    password_hash = asyncio.run(Argon2idHasher().hash(PASSWORD))
-    yield LiveSite(origin, settings, email, password_hash)
+    password_hash = on_own_loop(Argon2idHasher().hash(PASSWORD))
+    with WorkerThread(settings, ledger_settings, payment_settings, objects):
+        yield LiveSite(origin, settings, email, password_hash)
     server.should_exit = True
-    thread.join(timeout=10)
+    thread.join(timeout=30)
+    assert not thread.is_alive(), "the test server did not stop"
 
 
 @pytest.fixture(scope="session")
-def playwright() -> Iterator[Playwright]:
+def playwright(site: LiveSite) -> Iterator[Playwright]:
     with sync_playwright() as driver:
         yield driver
 

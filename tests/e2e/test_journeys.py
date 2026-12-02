@@ -1,4 +1,5 @@
 import re
+import time
 from typing import Any
 from uuid import UUID
 
@@ -77,6 +78,14 @@ def place_order(page: Page, product_id: UUID, colour: str) -> str:
     return page.url.split("order=")[1]
 
 
+def reload_until_shown(page: Page, text: str, seconds: float = 20) -> None:
+    deadline = time.monotonic() + seconds
+    while page.get_by_text(text).count() == 0 and time.monotonic() < deadline:
+        page.wait_for_timeout(500)
+        page.reload()
+    expect(page.get_by_text(text)).to_be_visible()
+
+
 def test_browse_filter_buy_cancel_and_refund(
     browser: Browser, site: LiveSite, viewport: str
 ) -> None:
@@ -91,7 +100,7 @@ def test_browse_filter_buy_cancel_and_refund(
     expect(page.get_by_text(SAREE).first).to_be_visible()
     expect(page.get_by_text("Block print kurta")).to_have_count(0)
     shot(page, "listing")
-    page.get_by_text(SAREE).first.click()
+    page.locator(f"a[href='/p/{world['saree'].id}']").first.click()
     page.wait_for_url(f"**/p/{world['saree'].id}")
     expect(page.get_by_text("Members bridal lehenga")).to_have_count(0)
     shot(page, "product")
@@ -158,6 +167,26 @@ def test_seller_adds_a_product_with_images_and_stock_and_admin_approves(
     owner, admin = site.seed(people)
     page = new_context(browser, site, mobile=False).new_page()
     sign_in(page, str(owner.email))
+    slug = open_store(page)
+    add_product(page, tmp_path)
+    shot(page, "seller-product")
+    admin_page = new_context(browser, site, mobile=False).new_page()
+    sign_in(admin_page, str(admin.email))
+    admin_page.goto("/admin")
+    row = admin_page.locator("li", has_text="Meera Handlooms")
+    row.get_by_role("button", name="Approve").click()
+    shot(admin_page, "admin-stores")
+    page.goto("/seller/store")
+    page.get_by_label("Published (buyers can find the store once it is approved)").check()
+    page.get_by_role("button", name="Save profile").click()
+    expect(page.get_by_text("Saved.")).to_be_visible()
+    visitor = new_context(browser, site, mobile=True).new_page()
+    visitor.goto(f"/s/{slug}")
+    expect(visitor.get_by_text("Ilkal saree").first).to_be_visible()
+    expect(visitor.get_by_text("₹2,499")).to_be_visible()
+
+
+def open_store(page: Page) -> str:
     page.goto("/sell")
     slug = unique("loom")
     page.get_by_label("Store name").fill("Meera Handlooms")
@@ -166,6 +195,10 @@ def test_seller_adds_a_product_with_images_and_stock_and_admin_approves(
     page.wait_for_url("**/seller/store")
     page.get_by_label("Store PIN code").fill("560001")
     page.get_by_role("button", name="Save location").click()
+    return slug
+
+
+def add_product(page: Page, tmp_path: Any) -> None:
     page.goto("/seller/products/new")
     page.get_by_label("Title").fill("Ilkal saree")
     page.get_by_label("Description").fill("Handwoven in Ilkal with a red pallu.")
@@ -181,27 +214,14 @@ def test_seller_adds_a_product_with_images_and_stock_and_admin_approves(
     expect(page.get_by_text("Available 0")).to_be_visible()
     page.get_by_label("Quantity").first.fill("7")
     page.get_by_role("button", name="Apply").first.click()
-    expect(page.get_by_text("Available 7")).to_be_visible()
+    reload_until_shown(page, "Available 7")
     photo = tmp_path / "saree.jpg"
     photo.write_bytes(picture(900, 1200))
     page.set_input_files("#photo-input", str(photo))
     expect(page.get_by_alt_text("Photo 1")).to_be_visible(timeout=20_000)
-    page.get_by_label("Status").last.select_option("active")
+    page.get_by_label("Status").first.select_option("active")
     page.get_by_role("button", name="Save details").click()
-    shot(page, "seller-product")
-    admin_page = new_context(browser, site, mobile=False).new_page()
-    sign_in(admin_page, str(admin.email))
-    admin_page.goto("/admin")
-    row = admin_page.locator("li", has_text="Meera Handlooms")
-    row.get_by_role("button", name="Approve").click()
-    shot(admin_page, "admin-stores")
-    page.goto("/seller/store")
-    page.get_by_label("Published (buyers can find the store once it is approved)").check()
-    page.get_by_role("button", name="Save profile").click()
-    visitor = new_context(browser, site, mobile=True).new_page()
-    visitor.goto(f"/s/{slug}")
-    expect(visitor.get_by_text("Ilkal saree")).to_be_visible()
-    expect(visitor.get_by_text("₹2,499")).to_be_visible()
+    expect(page.get_by_text("Saved.")).to_be_visible()
 
 
 def test_members_only_products_and_hidden_prices(browser: Browser, site: LiveSite) -> None:
@@ -223,7 +243,7 @@ def test_members_only_products_and_hidden_prices(browser: Browser, site: LiveSit
     seller.get_by_role("button", name="Approve").first.click()
     shot(seller, "seller-members")
     page.goto(f"/s/{world['store'].slug}")
-    expect(page.get_by_text("Members bridal lehenga")).to_be_visible()
+    expect(page.get_by_text("Members bridal lehenga").first).to_be_visible()
     expect(page.get_by_text("₹45,000").first).to_be_visible()
 
 
