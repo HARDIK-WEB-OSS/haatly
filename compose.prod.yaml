@@ -8,6 +8,7 @@ x-app-environment: &app-environment
   HAATLY_DB_OWNER_PASSWORD: ${HAATLY_DB_OWNER_PASSWORD:?set HAATLY_DB_OWNER_PASSWORD}
   HAATLY_DB_APP_PASSWORD: ${HAATLY_DB_APP_PASSWORD:?set HAATLY_DB_APP_PASSWORD}
   HAATLY_PUBLIC_ORIGIN: ${HAATLY_PUBLIC_ORIGIN:?set HAATLY_PUBLIC_ORIGIN}
+  HAATLY_TRUSTED_PROXIES: 172.30.53.2
   HAATLY_TIGERBEETLE_ADDRESSES: tigerbeetle:3000
   HAATLY_FEATURE_CHECKOUT: ${HAATLY_FEATURE_CHECKOUT:-false}
   HAATLY_SUPPORT_EMAIL: ${HAATLY_SUPPORT_EMAIL:?set HAATLY_SUPPORT_EMAIL}
@@ -99,13 +100,13 @@ services:
   tigerbeetle:
     image: ghcr.io/tigerbeetle/tigerbeetle:0.17.9
     restart: unless-stopped
-    mem_limit: 1280m
+    mem_limit: 2048m
     security_opt:
       - seccomp:./docker/seccomp/io-uring.json
     entrypoint: ["/bin/sh", "/opt/haatly/start-tigerbeetle.sh"]
     environment:
       TIGERBEETLE_DEVELOPMENT: ${TIGERBEETLE_DEVELOPMENT:-}
-      HAATLY_TIGERBEETLE_CACHE_GRID: ${HAATLY_TIGERBEETLE_CACHE_GRID:-512MiB}
+      HAATLY_TIGERBEETLE_CACHE_GRID: ${HAATLY_TIGERBEETLE_CACHE_GRID:-256MiB}
     volumes:
       - tigerbeetle-data:/data
       - ./docker/tigerbeetle/start-tigerbeetle.sh:/opt/haatly/start-tigerbeetle.sh:ro
@@ -180,9 +181,7 @@ services:
     networks:
       - default
       - edge
-    environment:
-      <<: *app-environment
-      HAATLY_TRUSTED_PROXIES: 172.30.53.2
+    environment: *app-environment
     depends_on:
       migrate:
         condition: service_completed_successfully
