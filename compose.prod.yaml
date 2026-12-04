@@ -115,6 +115,8 @@ services:
     image: caddy:2.10-alpine
     restart: unless-stopped
     mem_limit: 128m
+    labels:
+      haatly.caddyfile-sha: ${HAATLY_CADDYFILE_SHA:-unset}
     environment:
       HAATLY_DOMAIN: ${HAATLY_DOMAIN:?set HAATLY_DOMAIN}
       HAATLY_ACME_EMAIL: ${HAATLY_ACME_EMAIL:?set HAATLY_ACME_EMAIL}

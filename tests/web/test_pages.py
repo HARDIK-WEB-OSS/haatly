@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
@@ -154,6 +155,34 @@ async def test_sign_in_and_register_through_forms(api: Api, seeder: Seeder) -> N
     assert (created.status_code, created.headers["location"]) == (303, "/login")
     gate = await page(api, "/account")
     assert (gate.status_code, gate.headers["location"]) == (303, "/login?next=%2Faccount")
+
+
+async def test_a_plain_form_post_from_our_own_origin_registers(api: Api) -> None:
+    body = urlencode({"email": "form@example.test", "password": PASSWORD, "consent": "on"}).encode(
+        "utf-8"
+    )
+    same_origin = FORM | {"Origin": api.origin, "Referer": f"{api.origin}/register"}
+    created = await api.call("POST", "/register", headers=same_origin, content=body)
+    assert (created.status_code, created.headers["location"]) == (303, "/login")
+    no_referrer = await api.call(
+        "POST", "/register", headers=FORM | {"Origin": "null"}, content=body
+    )
+    assert no_referrer.status_code == 403
+    assert no_referrer.json()["error"]["code"] == "origin_not_allowed"
+
+
+@pytest.mark.parametrize("caddyfile", ["docker/caddy/Caddyfile", "docker/caddy/prod/Caddyfile"])
+def test_caddy_keeps_the_origin_on_same_origin_form_posts(caddyfile: str) -> None:
+    text = (Path(__file__).parents[2] / caddyfile).read_text(encoding="utf-8")
+    assert re.findall(r"Referrer-Policy\s+\"([^\"]+)\"", text) == ["same-origin"]
+
+
+def test_a_changed_caddyfile_recreates_the_proxy_on_deploy() -> None:
+    root = Path(__file__).parents[2]
+    assert "haatly.caddyfile-sha: ${HAATLY_CADDYFILE_SHA" in (root / "compose.prod.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "HAATLY_CADDYFILE_SHA=" in (root / "deploy.ps1").read_text(encoding="utf-8")
 
 
 async def test_a_buyer_shops_pays_and_follows_the_order(api: Api, seeder: Seeder) -> None:

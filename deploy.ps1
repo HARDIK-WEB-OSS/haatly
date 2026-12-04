@@ -65,10 +65,30 @@ function Send-PostgresImage {
 
 function Start-Release {
     param([string]$Image)
-    $compose = "cd $AppDir && HAATLY_IMAGE=$Image docker compose -f compose.prod.yaml --env-file .env"
+    $caddySha = "`$(sha256sum docker/caddy/prod/Caddyfile | cut -c1-16)"
+    $compose = "cd $AppDir && HAATLY_IMAGE=$Image HAATLY_CADDYFILE_SHA=$caddySha docker compose -f compose.prod.yaml --env-file .env"
     Invoke-Remote "$compose up -d --wait --remove-orphans"
     Invoke-Remote "$compose exec -T api python -c `"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')`""
+    Assert-FormsAccepted
     Invoke-Remote "docker tag $Image haatly:prod"
+}
+
+function Assert-FormsAccepted {
+    $domain = Get-RemoteText "sed -n 's/^HAATLY_DOMAIN=//p' $AppDir/.env | tr -d '\r\042\047'"
+    if (-not $domain) { $domain = $Server }
+    $site = "https://$domain"
+    $served = Invoke-WebRequest -Uri "$site/register" -UseBasicParsing -MaximumRedirection 0 -SkipHttpErrorCheck
+    $policy = "$($served.Headers['Referrer-Policy'])"
+    if ($policy -ne 'same-origin') {
+        throw "the live site sends Referrer-Policy '$policy', not 'same-origin'; browsers would post forms with Origin: null"
+    }
+    $posted = Invoke-WebRequest -Uri "$site/register" -Method Post -UseBasicParsing -MaximumRedirection 0 -SkipHttpErrorCheck `
+        -Headers @{ Origin = $site; Referer = "$site/register" } `
+        -ContentType 'application/x-www-form-urlencoded' -Body 'email=&password='
+    if ($posted.StatusCode -eq 403) {
+        throw "a same-origin form post to $site/register was refused with 403: $($posted.Content)"
+    }
+    Write-Host "Smoke check passed: $site sends Referrer-Policy same-origin and accepts same-origin form posts"
 }
 
 function Switch-Back {
