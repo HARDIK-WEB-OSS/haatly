@@ -36,7 +36,9 @@ PRODUCTION_LIKE = frozenset({"staging", "production"})
 
 
 class EmailSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="HAATLY_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="HAATLY_", env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
 
     environment: str = "development"
     email_provider: EmailProvider = EmailProvider.FILE
@@ -73,7 +75,7 @@ class EmailSettings(BaseSettings):
                 f"HAATLY_EMAIL_FROM address {sender or '(none)'} differs from "
                 f"HAATLY_SMTP_USERNAME {self.smtp_username}: Gmail rewrites or rejects mail sent "
                 "from an address it did not sign for, so it fails DKIM and lands in spam. "
-                "Send from the SMTP account's own address."
+                "Send from the SMTP account's own address, written as Name <address>."
             )
 
 

@@ -30,7 +30,9 @@ class InsecureObjectStoreSettingsError(ValueError):
 
 
 class ObjectStoreSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="HAATLY_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="HAATLY_", env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
 
     environment: str = "development"
     object_store: ObjectStoreKind = ObjectStoreKind.MEMORY

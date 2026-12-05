@@ -23,7 +23,9 @@ LONG_CACHE = "public, max-age=604800"
 
 
 class AndroidSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="HAATLY_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="HAATLY_", env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
 
     android_package: str = "in.haatly.app"
     android_cert_sha256: str = ""

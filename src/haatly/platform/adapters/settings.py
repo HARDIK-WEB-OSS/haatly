@@ -33,7 +33,9 @@ class InvalidTrustedProxyError(ValueError):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="HAATLY_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="HAATLY_", env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
 
     environment: Environment = Environment.DEVELOPMENT
     db_host: str = "127.0.0.1"
