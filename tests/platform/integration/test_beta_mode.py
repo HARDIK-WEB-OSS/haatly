@@ -117,7 +117,7 @@ def test_production_starts_without_any_razorpay_setting(monkeypatch: pytest.Monk
         "HAATLY_SUPPORT_EMAIL": "help@haatly.example",
         "HAATLY_EMAIL_PROVIDER": "smtp",
         "HAATLY_SMTP_HOST": "smtp.haatly.example",
-        "HAATLY_SMTP_USERNAME": "haatly",
+        "HAATLY_SMTP_USERNAME": "no-reply@haatly.example",
         "HAATLY_SMTP_PASSWORD": "p" * 24,
         "HAATLY_EMAIL_FROM": "Haatly <no-reply@haatly.example>",
     }.items():

@@ -237,7 +237,7 @@ class FakeSmtp:
 SMTP_SETTINGS: dict[str, object] = {
     "email_provider": EmailProvider.SMTP,
     "smtp_host": "smtp.example.test",
-    "smtp_username": "haatly",
+    "smtp_username": "no-reply@example.test",
     "smtp_password": SecretStr("secret-pass"),
     "email_from": "Haatly <no-reply@example.test>",
 }
@@ -259,7 +259,7 @@ async def test_smtp_sends_over_starttls_and_always_quits() -> None:
     message = EmailMessage("a@example.test", "Hi", "Body", "verify")
     await SmtpEmailSender(settings, connect).send(message)
     assert opened == [("smtp.example.test", 587)]
-    assert server.calls == ["starttls", "login haatly 11", "quit"]
+    assert server.calls == ["starttls", "login no-reply@example.test 11", "quit"]
     assert server.sent[0]["To"] == "a@example.test"
     assert server.sent[0]["From"] == "Haatly <no-reply@example.test>"
     assert server.sent[0].get_content().strip() == "Body"
@@ -284,6 +284,10 @@ async def test_smtp_settings_guard_production() -> None:
                 smtp_settings(environment=environment, **{missing: ""})
         with pytest.raises(ValidationError):
             smtp_settings(environment=environment, smtp_password=SecretStr(""))
+        smtp_settings(environment=environment, smtp_username="No-Reply@Example.test")
+        with pytest.raises(ValidationError, match="fails DKIM"):
+            smtp_settings(environment=environment, smtp_username="someone@gmail.com")
+    smtp_settings(smtp_username="someone@gmail.com")
 
 
 async def test_email_settings_choose_the_adapter_and_guard_production() -> None:

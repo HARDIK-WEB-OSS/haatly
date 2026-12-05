@@ -5,6 +5,7 @@ import ssl
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from email.message import EmailMessage as MimeMessage
+from email.utils import parseaddr
 from enum import StrEnum
 from pathlib import Path
 from typing import Protocol, Self
@@ -65,6 +66,14 @@ class EmailSettings(BaseSettings):
         if not (self.smtp_host and self.smtp_username and self.smtp_password.get_secret_value()):
             raise InsecureEmailSettingsError(
                 "production needs HAATLY_SMTP_HOST, HAATLY_SMTP_USERNAME and HAATLY_SMTP_PASSWORD"
+            )
+        sender = parseaddr(self.email_from)[1].strip().lower()
+        if sender != self.smtp_username.strip().lower():
+            raise InsecureEmailSettingsError(
+                f"HAATLY_EMAIL_FROM address {sender or '(none)'} differs from "
+                f"HAATLY_SMTP_USERNAME {self.smtp_username}: Gmail rewrites or rejects mail sent "
+                "from an address it did not sign for, so it fails DKIM and lands in spam. "
+                "Send from the SMTP account's own address."
             )
 
 
