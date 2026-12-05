@@ -1,7 +1,9 @@
+import logging
 from dataclasses import dataclass
 from uuid import UUID
 
 from haatly.platform.kernel import (
+    SYSTEM,
     ActorRole,
     AuditAction,
     Clock,
@@ -26,6 +28,9 @@ ADMIN_TRANSITIONS = {
     "suspend": (StoreStatus.ACTIVE, StoreStatus.SUSPENDED),
     "reinstate": (StoreStatus.SUSPENDED, StoreStatus.ACTIVE),
 }
+logger = logging.getLogger("haatly.stores")
+AUTO_APPROVED = "store.auto_approved"
+BULK_APPROVED = "store.approve"
 
 
 class StoreNotFoundError(LookupError):
@@ -37,6 +42,7 @@ def store_key(store: Store) -> Cursor:
 
 
 MAX_FEE_BPS = 10_000
+PENDING_BATCH = 200
 
 
 class InvalidFeeError(ValueError):
@@ -56,8 +62,11 @@ class Stores:
     uow_factory: StoresUnitOfWorkFactory
     ids: IdSource
     clock: Clock
+    auto_approve: bool = False
 
-    async def create(self, context: TenantContext, name: str, raw_slug: str) -> Store:
+    async def create(
+        self, context: TenantContext, name: str, raw_slug: str, *, owner_verified: bool = False
+    ) -> Store:
         if context.role is ActorRole.ADMIN:
             raise AdminCannotOpenStoreError
         if context.role is not ActorRole.BUYER or context.user_id is None:
@@ -75,7 +84,39 @@ class Stores:
         )
         async with self.uow_factory(context) as uow:
             await uow.stores.add(store)
-        return store
+        if not (self.auto_approve and owner_verified):
+            return store
+        try:
+            return await self.activate(store, AUTO_APPROVED, {"via": "auto"}) or store
+        except Exception:
+            logger.exception(
+                "auto-approval failed; store left pending", extra={"store": str(store.id)}
+            )
+            return store
+
+    async def activate(self, store: Store, action: str, details: dict[str, str]) -> Store | None:
+        async with self.uow_factory(SYSTEM) as uow:
+            active = await uow.stores.set_status(
+                store.id, StoreStatus.PENDING, StoreStatus.ACTIVE, self.clock.now()
+            )
+            if active is None:
+                return None
+            what = AuditAction(
+                action, "store", store.id, {"status": active.status.value, **details}
+            )
+            await record_audit(uow, self.ids, self.clock, what)
+        return active
+
+    async def approve_pending(self, details: dict[str, str]) -> list[Store]:
+        approved: list[Store] = []
+        while batch := await self.pending_batch():
+            results = [await self.activate(store, BULK_APPROVED, details) for store in batch]
+            approved.extend(store for store in results if store is not None)
+        return approved
+
+    async def pending_batch(self) -> list[Store]:
+        async with self.uow_factory(SYSTEM) as uow:
+            return list(await uow.stores.with_status(StoreStatus.PENDING, PENDING_BATCH, None))
 
     async def visible(self, context: TenantContext, store_id: UUID) -> Store:
         async with self.uow_factory(context) as uow:

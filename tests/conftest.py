@@ -23,6 +23,7 @@ from haatly.platform.public import (
     MemoryObjectStore,
     Settings,
     SqlUnitOfWorkFactory,
+    StoreApproval,
     create_engine,
     database_url,
 )
@@ -124,6 +125,7 @@ def settings(postgres_container: DockerContainer) -> Settings:
         db_app_password=SecretStr(TEST_PASSWORDS["HAATLY_DB_APP_PASSWORD"]),
         db_ops_password=SecretStr(TEST_PASSWORDS["HAATLY_DB_OPS_PASSWORD"]),
         feature_checkout=True,
+        store_approval=StoreApproval.MANUAL,
     )
 
 

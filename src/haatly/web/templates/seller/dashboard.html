@@ -2,8 +2,12 @@
 {% import "ui.html" as ui %}
 {% block title %}Seller dashboard{% endblock %}
 {% block panel %}
-{% if store.status == "pending" %}
-<p class="mb-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">Your store is waiting for approval. Add products now; buyers see them once it is approved and published.</p>
+{% if store.status == "pending" and visit.settings.store_approval == "manual" %}
+<p class="mb-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">Your store is waiting for an administrator to approve it. Add products now; buyers see them once it is approved and you publish it in <a href="/seller/store" class="underline">Store settings</a>.</p>
+{% elif store.status == "pending" %}
+<p class="mb-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">Your store is not active yet. Add products now, and <a href="mailto:{{ visit.settings.support_email }}" class="underline">contact support</a> if it is still not active within a day.</p>
+{% elif store.status == "active" and not store.is_published %}
+<p class="mb-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">Your store is approved. Add products, then publish it in <a href="/seller/store" class="underline">Store settings</a> so buyers can find it.</p>
 {% endif %}
 <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
   <a href="/seller/products" class="card p-4 hover:border-gray-500"><p class="text-sm text-gray-700">Products</p><p class="text-2xl font-bold">{{ products | length }}</p></a>

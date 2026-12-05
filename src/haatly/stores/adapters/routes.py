@@ -168,7 +168,7 @@ async def create_store(
     if not await request.app.state.recovery.is_verified(context.user_id):
         raise ApiError(403, "email_not_verified", "confirm your email before opening a store")
     try:
-        store = await stores.create(context, body.name, body.slug)
+        store = await stores.create(context, body.name, body.slug, owner_verified=True)
     except InvalidSlugError as error:
         raise ApiError(422, "validation_error", "slug is not acceptable") from error
     except SlugTakenError as error:

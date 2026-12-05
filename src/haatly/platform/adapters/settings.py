@@ -19,6 +19,11 @@ class Environment(StrEnum):
         return self in {Environment.STAGING, Environment.PRODUCTION}
 
 
+class StoreApproval(StrEnum):
+    AUTO = "auto"
+    MANUAL = "manual"
+
+
 class InsecureProductionSettingsError(ValueError):
     pass
 
@@ -41,6 +46,7 @@ class Settings(BaseSettings):
     worker_idle_seconds: float = 5.0
     trusted_proxies: str = ""
     feature_checkout: bool = False
+    store_approval: StoreApproval = StoreApproval.AUTO
     support_email: str = "support@localhost"
     operator_name: str = "the Haatly team"
 

@@ -56,6 +56,7 @@ from haatly.platform.adapters.settings import (
     InsecureProductionSettingsError,
     InvalidTrustedProxyError,
     Settings,
+    StoreApproval,
 )
 from haatly.platform.adapters.tables import metadata as platform_metadata
 from haatly.platform.adapters.unit_of_work import SqlUnitOfWork, SqlUnitOfWorkFactory
@@ -171,6 +172,7 @@ __all__ = [
     "SmtpEmailSender",
     "SqlUnitOfWork",
     "SqlUnitOfWorkFactory",
+    "StoreApproval",
     "StoredResponse",
     "Subscriptions",
     "SystemClock",

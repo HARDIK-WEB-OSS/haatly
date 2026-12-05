@@ -55,6 +55,7 @@ from haatly.platform.public import (
     RequestIdMiddleware,
     Settings,
     SqlUnitOfWorkFactory,
+    StoreApproval,
     SystemClock,
     Uuid7Source,
     configure_logging,
@@ -85,8 +86,13 @@ API_PREFIX = "/v1"
 
 
 def attach_services(
-    app: FastAPI, engine: AsyncEngine, hasher: PasswordHasher, sender: EmailSender, origin: str
+    app: FastAPI,
+    engine: AsyncEngine,
+    hasher: PasswordHasher,
+    sender: EmailSender,
+    settings: Settings,
 ) -> None:
+    origin = settings.public_origin
     clock = SystemClock()
     ids = Uuid7Source(clock)
     tokens = SecretTokens()
@@ -95,7 +101,8 @@ def attach_services(
     app.state.accounts = Accounts(
         SqlIdentityUnitOfWorkFactory(engine), hasher, tokens, limiter, ids, clock
     )
-    app.state.stores = Stores(SqlStoresUnitOfWorkFactory(engine), ids, clock)
+    auto_approve = settings.store_approval is StoreApproval.AUTO
+    app.state.stores = Stores(SqlStoresUnitOfWorkFactory(engine), ids, clock, auto_approve)
     app.state.callers = Callers(SqlCallerUnitOfWorkFactory(engine), clock)
     app.state.memberships = Memberships(
         SqlMembershipUnitOfWorkFactory(engine), tokens, ids, clock, limiter
@@ -249,7 +256,7 @@ def create_app(
     app.state.readiness_probes = {}
     app.state.settings = resolved
     sender = chosen.email or email_sender(EmailSettings())
-    attach_services(app, engine, hasher or Argon2idHasher(), sender, resolved.public_origin)
+    attach_services(app, engine, hasher or Argon2idHasher(), sender, resolved)
     register_error_handlers(app)
     app.add_middleware(
         OriginCheckMiddleware,

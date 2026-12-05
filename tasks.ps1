@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('setup', 'env', 'up', 'down', 'migrate', 'migrate-roundtrip', 'test', 'lint', 'typecheck', 'audit', 'check', 'run-api', 'run-worker', 'smoke', 'hooks', 'make-admin', 'import-pins', 'css', 'icons', 'e2e', 'android-build')]
+    [ValidateSet('setup', 'env', 'up', 'down', 'migrate', 'migrate-roundtrip', 'test', 'lint', 'typecheck', 'audit', 'check', 'run-api', 'run-worker', 'smoke', 'hooks', 'make-admin', 'approve-pending-stores', 'import-pins', 'css', 'icons', 'e2e', 'android-build')]
     [string]$Task = 'check',
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$Rest = @()
@@ -227,6 +227,10 @@ function Invoke-MakeAdmin {
     Invoke-Uv @('python', '-m', 'haatly.identity.adapters.make_admin', $Rest[0])
 }
 
+function Invoke-ApprovePendingStores {
+    Invoke-Uv @('python', '-m', 'haatly.stores.adapters.approve_pending')
+}
+
 function Send-LoginBody {
     param([int]$Size)
     $body = '{"email":"' + ('a' * $Size) + '","password":"x"}'
@@ -319,5 +323,6 @@ switch ($Task) {
     'icons' { Invoke-Icons }
     'hooks' { Invoke-Hooks }
     'make-admin' { Invoke-MakeAdmin }
+    'approve-pending-stores' { Invoke-ApprovePendingStores }
     'import-pins' { Invoke-ImportPins }
 }
