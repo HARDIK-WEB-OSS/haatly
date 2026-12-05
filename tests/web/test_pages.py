@@ -283,6 +283,13 @@ async def test_a_seller_builds_a_product_and_an_admin_approves(api: Api, seeder:
     editor = await page(api, product_path, seller)
     assert_page(editor)
     assert "2499.50" in editor.text
+    assert f'action="{product_path}/status"' in editor.text
+    assert ">Publish<" in editor.text
+    published = await post(api, f"{product_path}/status", seller, status="active")
+    assert published.headers["location"] == product_path
+    assert ">Unpublish<" in (await page(api, product_path, seller)).text
+    refused = await post(api, f"{product_path}/status", seller, status="sold")
+    assert refused.headers["location"] == f"{product_path}?error=validation_error"
     pending = await page(api, "/admin", admin)
     assert "Meera Handlooms" in pending.text
     store_id = re.search(r'action="/admin/stores/([0-9a-f-]+)/approve"', pending.text)

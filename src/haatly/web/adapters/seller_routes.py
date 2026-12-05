@@ -211,6 +211,23 @@ async def save_product(product_id: UUID, request: Request, visit: VisitDep) -> R
     return redirect(f"/seller/products/{product_id}", flash="saved")
 
 
+PRODUCT_STATUSES = frozenset({"draft", "active", "archived"})
+
+
+@router.post("/seller/products/{product_id}/status")
+async def set_product_status(product_id: UUID, request: Request, visit: VisitDep) -> Response:
+    visit.require()
+    form = await form_of(request)
+    wanted = form.get("status")
+    if wanted not in PRODUCT_STATUSES:
+        return redirect(f"/seller/products/{product_id}?error=validation_error")
+    try:
+        await visit.api.write("PATCH", f"/seller/products/{product_id}", {"status": wanted})
+    except ApiFailure as failure:
+        return redirect(f"/seller/products/{product_id}?error={failure.code}")
+    return redirect(f"/seller/products/{product_id}", flash="saved")
+
+
 def variant_body(form: Form) -> dict[str, Any]:
     return {
         "label": form.get("label") or form.get("size") or "Standard",

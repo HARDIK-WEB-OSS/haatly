@@ -4,8 +4,20 @@
 {% block panel %}
 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
   <h1 class="text-xl font-bold">{{ product.title }}</h1>
-  {{ ui.status_badge(product.status) }}
+  <div class="flex items-center gap-2">
+    {{ ui.status_badge(product.status) }}
+    {% if product.status == "active" %}
+    <form method="post" action="/seller/products/{{ product.id }}/status"><input type="hidden" name="status" value="draft"><button class="btn-outline min-h-9">Unpublish</button></form>
+    {% else %}
+    <form method="post" action="/seller/products/{{ product.id }}/status"><input type="hidden" name="status" value="active"><button class="btn-primary min-h-9">Publish</button></form>
+    {% endif %}
+  </div>
 </div>
+{% if product.status != "active" %}
+<p class="mb-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">This product is a draft, so buyers cannot see it. Add photos and at least one size or colour with a price, then press Publish.</p>
+{% elif store.status != "active" or not store.is_published %}
+<p class="mb-4 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">This product is published, but buyers see it only once your store is approved and published in <a href="/seller/store" class="underline">Store settings</a>.</p>
+{% endif %}
 {{ ui.error({"validation_error": "Check the values: prices are in rupees, like 1250 or 1250.50.", "insufficient_stock": "You cannot write down more than is available."}.get(error, "Something went wrong. Try again." if error else "")) }}
 
 <section id="images" class="card mt-4 p-4" aria-labelledby="images-title">
@@ -35,7 +47,7 @@
 <form method="post" action="/seller/products/{{ product.id }}" class="card mt-6 space-y-4 p-4">
   <h2 class="text-sm font-bold uppercase tracking-wide">Details</h2>
   {% with values=product %}{% include "seller/_product_fields.html" %}{% endwith %}
-  {{ ui.select("status", "Status", [("draft", "Draft (hidden)"), ("active", "Active (on sale)"), ("archived", "Archived")], product.status) }}
+  {{ ui.select("status", "Status", [("draft", "Draft (hidden from buyers)"), ("active", "Published (on sale)"), ("archived", "Archived")], product.status) }}
   <button class="btn-primary">Save details</button>
 </form>
 
